@@ -1,29 +1,37 @@
 #include "3dsa.h"
 #include <capstone/capstone.h>
+#include <inttypes.h>
+#include <stdio.h>
 
-int ArmRecompile(const char *Code) {
+int ArmRecompile(const char *Code, size_t CodeSize) {
   csh Handle;
 
   if (cs_open(CS_ARCH_ARM, CS_MODE_ARM, &Handle) != CS_ERR_OK) {
     return Fail;
   }
 
-  cs_insn *Instructions;
-  size_t Count =
-      cs_disasm(Handle, Code, sizeof(Code), 0x8000, 0, &Instructions);
-
-  if (Count > 0) {
-    for (size_t Index = 0; Index < Count; Index++) {
-      printf("0x%" PRIx64 ": %s %s\n", Instructions[Index].address,
-             Instructions[Index].mnemonic, Instructions[Index].op_str);
-    }
-
-    cs_free(Instructions, Count);
-  } else {
-    LogFatal("Failed to disassemble code");
+  if (cs_option(Handle, CS_OPT_SKIPDATA, CS_OPT_ON) != CS_ERR_OK) {
+    cs_close(&Handle);
     return Fail;
   }
 
+  cs_insn *Instructions = NULL;
+
+  size_t Count =
+      cs_disasm(Handle, (const uint8_t *)Code, CodeSize, 0x0, 0, &Instructions);
+
+  if (Count == 0) {
+    LogFatal("Failed to disassemble code");
+    cs_close(&Handle);
+    return Fail;
+  }
+
+  for (size_t Index = 0; Index < Count; Index++) {
+    printf("0x%" PRIx64 ": %s %s\n", Instructions[Index].address,
+           Instructions[Index].mnemonic, Instructions[Index].op_str);
+  }
+
+  cs_free(Instructions, Count);
   cs_close(&Handle);
 
   return Ok;

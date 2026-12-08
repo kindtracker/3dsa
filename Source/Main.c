@@ -1,5 +1,4 @@
 #include "3dsa.h"
-#include <capstone/capstone.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -20,30 +19,49 @@ int main(int Argc, char *Argv[]) {
     char *Argument = Argv[Idx];
 
     if (strcmp(Argument, "-File") == 0 || strcmp(Argument, "-FilePath") == 0) {
-      Idx++;
-      Argument = Argv[Idx];
+      if (Idx + 1 >= Argc) {
+        LogFatal("Missing file path argument");
+        return 1;
+      }
 
-      FilePath = Argument;
+      Idx++;
+      FilePath = Argv[Idx];
     }
   }
 
   if (FilePath == NULL) {
     LogFatal("No input file");
+    return 1;
   }
 
   const char *Extension = GetExtension(FilePath);
   LogInfo("Found %s path: %s", Extension, FilePath);
 
-  const char *Code = Fopen(FilePath, "rb");
+  size_t Size = 0;
 
-  int Result = ArmRecompile(Code);
+  const char *InputFile = Fopen(FilePath, "rb", &Size);
 
-  if (Result == Fail) {
-    free(Code);
+  if (!InputFile) {
+    LogFatal("Failed to open input file");
     return 1;
   }
 
-  free(Code);
+  FileObjectType *FileObject = Parse3dsxFile(InputFile, Size);
+
+  if (!FileObject) {
+    free(InputFile);
+    return 1;
+  }
+
+  int Result =
+      ArmRecompile(FileObject->CodeSegment, FileObject->CodeSegmentSize);
+
+  free(FileObject);
+  free(InputFile);
+
+  if (Result == Fail) {
+    return 1;
+  }
 
   return 0;
 }

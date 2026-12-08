@@ -37,6 +37,6 @@ typedef struct {
   RelocationTableType Relocations[3];
 } FileObjectType;
 
-const char *Fopen(const char *FileName, const char *Mode);
-int ArmRecompile(const char *Code);
+const char *Fopen(const char *FileName, const char *Mode, size_t *FileSize);
+int ArmRecompile(const char *Code, size_t CodeSize);
 FileObjectType *Parse3dsxFile(const char *File, size_t FileSize);

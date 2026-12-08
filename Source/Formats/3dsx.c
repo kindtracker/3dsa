@@ -1,47 +1,34 @@
 #include "3dsa.h"
 
 static uint16_t ReadU16(const char **Pointer) {
-  uint16_t Value = (uint16_t)*(*Pointer);
+  uint16_t Value = (uint16_t)(unsigned char)(*(*Pointer));
   (*Pointer)++;
 
-  Value |= (uint16_t)*(*Pointer) << 8;
+  Value |= (uint16_t)((uint16_t)(unsigned char)(*(*Pointer)) << 8);
   (*Pointer)++;
 
   return Value;
 }
 
 static uint32_t ReadU32(const char **Pointer) {
-  uint32_t Value = (uint32_t)*(*Pointer);
+  uint32_t Value = (uint32_t)(unsigned char)(*(*Pointer));
   (*Pointer)++;
 
-  Value |= (uint32_t)*(*Pointer) << 8;
+  Value |= (uint32_t)(unsigned char)(*(*Pointer)) << 8;
   (*Pointer)++;
 
-  Value |= (uint32_t)*(*Pointer) << 16;
+  Value |= (uint32_t)(unsigned char)(*(*Pointer)) << 16;
   (*Pointer)++;
 
-  Value |= (uint32_t)*(*Pointer) << 24;
+  Value |= (uint32_t)(unsigned char)(*(*Pointer)) << 24;
   (*Pointer)++;
 
   return Value;
 }
 
-static void WriteU32(char **Pointer, uint32_t Value) {
-  **Pointer = (uint8_t)Value;
-  (*Pointer)++;
-
-  **Pointer = (uint8_t)(Value >> 8);
-  (*Pointer)++;
-
-  **Pointer = (uint8_t)(Value >> 16);
-  (*Pointer)++;
-
-  **Pointer = (uint8_t)(Value >> 24);
-  (*Pointer)++;
-}
-
 FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
   if (!File || FileSize < 32) {
+    LogFatal("File is NULL or file is too small");
     return NULL;
   }
 
@@ -50,6 +37,7 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
   uint32_t Magic = ReadU32(&Pointer);
 
   if (Magic != 0x58534433) {
+    LogFatal("Magic value isn't valid");
     return NULL;
   }
 
@@ -68,33 +56,32 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
   (void)Flags;
 
   if (HeaderSize < 32 || HeaderSize > FileSize) {
+    LogFatal("HeaderSize is invalid");
     return NULL;
   }
 
   if (RelocationHeaderSize < 8 || RelocationHeaderSize % 4 != 0) {
+    LogFatal("RelocationHeaderSize is invalid");
     return NULL;
   }
 
   if (BssSize > DataSegmentSize) {
+    LogFatal("BssSize is invalid");
     return NULL;
   }
 
   uint32_t RelocationTableCount = RelocationHeaderSize / 4;
-
   size_t RelocationCountSize =
       (size_t)3 * RelocationTableCount * sizeof(uint32_t);
 
   if (RelocationCountSize > FileSize - HeaderSize) {
+    LogFatal("RelocationCountSize is invalid");
     return NULL;
   }
 
   Pointer = File + HeaderSize;
 
   uint32_t *RelocationCounts = Malloc(RelocationCountSize);
-
-  if (!RelocationCounts) {
-    return NULL;
-  }
 
   uint32_t *CountPointer = RelocationCounts;
 
@@ -104,11 +91,6 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
   }
 
   FileObjectType *FileObject = Malloc(sizeof(FileObjectType));
-
-  if (!FileObject) {
-    free(RelocationCounts);
-    return NULL;
-  }
 
   memset(FileObject, 0, sizeof(FileObjectType));
 
@@ -120,6 +102,7 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
   size_t Remaining = FileSize - (size_t)(Pointer - File);
 
   if (CodeSegmentSize > Remaining) {
+    LogFatal("CodeSegmentSize is invalid");
     goto Cleanup;
   }
 
@@ -128,6 +111,7 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
   Remaining -= CodeSegmentSize;
 
   if (RodataSegmentSize > Remaining) {
+    LogFatal("RodataSegmentSize is invalid");
     goto Cleanup;
   }
 
@@ -135,9 +119,11 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
   Pointer += RodataSegmentSize;
   Remaining -= RodataSegmentSize;
 
+  // DataSegmentSize includes BSS, but BSS is not stored in the file.
   uint32_t DataFileSize = DataSegmentSize - BssSize;
 
   if (DataFileSize > Remaining) {
+    LogFatal("DataFileSize is invalid");
     goto Cleanup;
   }
 
@@ -151,6 +137,7 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
           *(RelocationCounts + Segment * RelocationTableCount + Table);
 
       if (Count > Remaining / 4) {
+        LogFatal("Relocation table is invalid");
         goto Cleanup;
       }
 
@@ -164,6 +151,7 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
         FileObject->Relocations[Segment].RelativeCount = Count;
       }
 
+      // Advance over this table, including any additional unknown tables.
       Pointer += TableSize;
       Remaining -= TableSize;
     }
