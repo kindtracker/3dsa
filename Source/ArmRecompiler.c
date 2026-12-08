@@ -195,6 +195,68 @@ static int ArmRecompileBitwiseEq(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
+static int ArmRecompileLdr(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  int IsDouble = Instruction->id == ARM_INS_LDRD;
+  RequireCount(Arm, IsDouble ? 3 : 2);
+
+  cs_arm_op *Destination = Operand(Arm, 0);
+  cs_arm_op *Memory = Operand(Arm, IsDouble ? 2 : 1);
+
+  RequireType(Destination, ARM_OP_REG);
+  RequireType(Memory, ARM_OP_MEM);
+
+  const char *DestinationName = RegisterName(Destination);
+  const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
+
+  Require(BaseName != NULL);
+
+  switch (Instruction->id) {
+  case ARM_INS_LDR:
+  case ARM_INS_LDRT:
+    AppendLine("%s = MemoryRead32(%s);", DestinationName, BaseName);
+    break;
+
+  case ARM_INS_LDRB:
+  case ARM_INS_LDRBT:
+    AppendLine("%s = MemoryRead8(%s);", DestinationName, BaseName);
+    break;
+
+  case ARM_INS_LDRH:
+  case ARM_INS_LDRHT:
+    AppendLine("%s = MemoryRead16(%s);", DestinationName, BaseName);
+    break;
+
+  case ARM_INS_LDRSB:
+  case ARM_INS_LDRSBT:
+    AppendLine("%s = (int32_t)(int8_t)MemoryRead8(%s);", DestinationName,
+               BaseName);
+    break;
+
+  case ARM_INS_LDRSH:
+  case ARM_INS_LDRSHT:
+    AppendLine("%s = (int32_t)(int16_t)MemoryRead16(%s);", DestinationName,
+               BaseName);
+    break;
+
+  case ARM_INS_LDRD: {
+    cs_arm_op *DestinationHigh = Operand(Arm, 1);
+    RequireType(DestinationHigh, ARM_OP_REG);
+
+    AppendLine("%s = MemoryRead32(%s);", DestinationName, BaseName);
+    AppendLine("%s = MemoryRead32(%s + 4);", RegisterName(DestinationHigh),
+               BaseName);
+    break;
+  }
+
+  default:
+    return Ya3dsFail;
+  }
+
+  return Ya3dsOk;
+}
+
 static int ArmRecompileInstruction(cs_insn *Instruction) {
   AppendLine("// 0x%" PRIx64 " %s %s", Instruction->address,
              Instruction->mnemonic, Instruction->op_str);
@@ -220,6 +282,19 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_BIC:
   case ARM_INS_MVN:
     Status = ArmRecompileBitwiseEq(Instruction);
+    break;
+  case ARM_INS_LDR:
+  case ARM_INS_LDRB:
+  case ARM_INS_LDRBT:
+  case ARM_INS_LDRD:
+  case ARM_INS_LDRH:
+  case ARM_INS_LDRSB:
+  case ARM_INS_LDRSH:
+  case ARM_INS_LDRT:
+  case ARM_INS_LDRHT:
+  case ARM_INS_LDRSBT:
+  case ARM_INS_LDRSHT:
+    Status = ArmRecompileLdr(Instruction);
     break;
   default:
     AppendLine("// Unsupported instruction");
