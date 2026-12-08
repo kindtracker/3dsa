@@ -23,18 +23,18 @@ int Log(int Level, const char *FileName, int Line, const char *Format, ...) {
   char Buffer[16];
   Buffer[strftime(Buffer, sizeof(Buffer), "%H:%M:%S", Time)] = '\0';
 
-  printf("%s %s%-5s\x1b[0m \x1b[90m%s:%d:\x1b[0m ", Buffer, LevelColors[Level],
-         LevelStrings[Level], FileName, Line);
+  fprintf(stderr, "%s %s%-5s\x1b[0m \x1b[90m%s:%d:\x1b[0m ", Buffer,
+          LevelColors[Level], LevelStrings[Level], FileName, Line);
 
   va_list Args;
   va_start(Args, Format);
-  vprintf(Format, Args);
+  vfprintf(stderr, Format, Args);
   va_end(Args);
   putchar('\n');
 
-  fflush(stdout);
+  fflush(stderr);
 
-  if (Level == LogFatalLevel) {
+  if (Level >= LogFatalLevel) {
     exit(1);
   }
 
