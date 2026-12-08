@@ -1,4 +1,5 @@
 #include "Ya3ds.h"
+#include <capstone/arm.h>
 #include <capstone/capstone.h>
 #include <inttypes.h>
 #include <stdarg.h>
@@ -18,34 +19,126 @@ int AppendLine(const char *Format, ...) {
   return Ya3dsOk;
 }
 
+#define Require(Condition)                                                     \
+  do {                                                                         \
+    if (!(Condition))                                                          \
+      return Ya3dsFail;                                                        \
+  } while (0)
+
+#define RequireCount(Arm, Count) Require((Arm)->op_count == (Count))
+#define RequireMinCount(Arm, Count) Require((Arm)->op_count >= (Count))
+
+#define Operand(Arm, Index) (&(Arm)->operands[Index])
+#define DestinationOperand(Arm) Operand(Arm, 0)
+#define SourceOperand(Arm, Index) Operand(Arm, Index)
+
+#define IsRegister(Operand) ((Operand)->type == ARM_OP_REG)
+#define IsImmediate(Operand) ((Operand)->type == ARM_OP_IMM)
+#define IsMemory(Operand) ((Operand)->type == ARM_OP_MEM)
+
+#define IsRegisterOrImmediate(Operand)                                         \
+  (IsRegister(Operand) || IsImmediate(Operand))
+
+#define RequireType(Operand, Type) Require((Operand)->type == (Type))
+
+#define RequireTypes(Operand, ...)                                             \
+  Require(IsOperandType((Operand)->type, __VA_ARGS__))
+
+#define RegisterName(Operand) cs_reg_name(Handle, (Operand)->reg)
+
+#define HandleInstruction(Id, Function)                                        \
+  case Id:                                                                     \
+    Status = Function(Instruction);                                            \
+    break
+
+#define IsInstruction(Instruction, Id) ((Instruction)->id == (Id))
+
+static int IsOperandType(int Type, ...) {
+  va_list Args;
+  va_start(Args, Type);
+
+  int Current;
+
+  while ((Current = va_arg(Args, int)) != -1) {
+    if (Type == Current) {
+      va_end(Args);
+      return 1;
+    }
+  }
+
+  va_end(Args);
+  return 0;
+}
+
 static int ArmRecompileMove(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
-  if (Arm->op_count != 2) {
-    return Ya3dsFail;
-  }
+  RequireCount(Arm, 2);
 
-  cs_arm_op *Destination = &Arm->operands[0];
-  cs_arm_op *Source = &Arm->operands[1];
+  cs_arm_op *Destination = DestinationOperand(Arm);
+  cs_arm_op *Source = SourceOperand(Arm, 1);
 
-  if (Destination->type != ARM_OP_REG) {
-    return Ya3dsFail;
-  }
-
-  const char *DestinationName = cs_reg_name(Handle, Destination->reg);
+  RequireType(Destination, ARM_OP_REG);
 
   switch (Source->type) {
   case ARM_OP_REG:
-    AppendLine("%s = %s;", DestinationName, cs_reg_name(Handle, Source->reg));
+    AppendLine("%s = %s;", RegisterName(Destination), RegisterName(Source));
     break;
 
   case ARM_OP_IMM:
-    AppendLine("%s = 0x%x;", DestinationName, (uint32_t)Source->imm);
+    AppendLine("%s = 0x%x;", RegisterName(Destination), (uint32_t)Source->imm);
     break;
 
   default:
     return Ya3dsFail;
   }
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompileBranch(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  RequireCount(Arm, 1);
+
+  cs_arm_op *Destination = DestinationOperand(Arm);
+
+  RequireType(Destination, ARM_OP_IMM);
+
+  AppendLine("Pc = 0x%08x;", (uint32_t)Destination->imm);
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompileLdcLvVs(cs_insn *Instruction) {
+  AppendLine("// Not implemented");
+  return Ya3dsOk;
+}
+
+static int ArmRecompileAndEq(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  RequireCount(Arm, 3);
+
+  cs_arm_op *Destination = DestinationOperand(Arm);
+  cs_arm_op *Left = SourceOperand(Arm, 1);
+  cs_arm_op *Right = SourceOperand(Arm, 2);
+
+  RequireType(Destination, ARM_OP_REG);
+  RequireType(Left, ARM_OP_REG);
+  RequireTypes(Right, ARM_OP_REG, ARM_OP_IMM, -1);
+
+  AppendLine("if (Cpsr.Z == 1) {");
+
+  if (IsRegister(Right)) {
+    AppendLine("  %s = %s & %s;", RegisterName(Destination), RegisterName(Left),
+               RegisterName(Right));
+  } else {
+    AppendLine("  %s = %s & 0x%x;", RegisterName(Destination),
+               RegisterName(Left), (uint32_t)Right->imm);
+  }
+
+  AppendLine("}");
 
   return Ya3dsOk;
 }
@@ -59,6 +152,24 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   switch (Instruction->id) {
   case ARM_INS_MOV:
     Status = ArmRecompileMove(Instruction);
+    break;
+  case ARM_INS_B:
+    Status = ArmRecompileBranch(Instruction);
+    break;
+  case ARM_INS_LDC:
+    Status = ArmRecompileLdcLvVs(Instruction);
+    break;
+  case ARM_INS_LDCL:
+    Status = ArmRecompileLdcLvVs(Instruction);
+    break;
+  case ARM_INS_LDC2:
+    Status = ArmRecompileLdcLvVs(Instruction);
+    break;
+  case ARM_INS_LDC2L:
+    Status = ArmRecompileLdcLvVs(Instruction);
+    break;
+  case ARM_INS_AND:
+    Status = ArmRecompileAndEq(Instruction);
     break;
   default:
     AppendLine("// Unsupported instruction");
