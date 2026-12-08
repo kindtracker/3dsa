@@ -1,4 +1,4 @@
-#include "3dsa.h"
+#include "Ya3ds.h"
 #include <stdio.h>
 
 const char *Fopen(const char *FileName, const char *Mode, size_t *FileSize) {

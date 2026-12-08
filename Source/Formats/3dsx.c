@@ -1,4 +1,4 @@
-#include "3dsa.h"
+#include "Ya3ds.h"
 
 static uint16_t ReadU16(const char **Pointer) {
   uint16_t Value = (uint16_t)(unsigned char)(*(*Pointer));
@@ -119,7 +119,6 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
   Pointer += RodataSegmentSize;
   Remaining -= RodataSegmentSize;
 
-  // DataSegmentSize includes BSS, but BSS is not stored in the file.
   uint32_t DataFileSize = DataSegmentSize - BssSize;
 
   if (DataFileSize > Remaining) {
@@ -151,7 +150,6 @@ FileObjectType *Parse3dsxFile(const char *File, size_t FileSize) {
         FileObject->Relocations[Segment].RelativeCount = Count;
       }
 
-      // Advance over this table, including any additional unknown tables.
       Pointer += TableSize;
       Remaining -= TableSize;
     }

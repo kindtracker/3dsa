@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define Ok 1
-#define Fail 0
+#define Ya3dsOk 1
+#define Ya3dsFail 0
 
 #define Malloc(Size)                                                           \
   ({                                                                           \

@@ -1,5 +1,5 @@
 #include "Logger.h"
-#include "3dsa.h"
+#include "Ya3ds.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -14,7 +14,7 @@ static int CurrentLevel = 0;
 
 int Log(int Level, const char *FileName, int Line, const char *Format, ...) {
   if (Level < CurrentLevel) {
-    return Ok;
+    return Ya3dsOk;
   }
 
   time_t LowTime = time(NULL);
@@ -38,10 +38,10 @@ int Log(int Level, const char *FileName, int Line, const char *Format, ...) {
     exit(1);
   }
 
-  return Ok;
+  return Ya3dsOk;
 }
 
 int LogSetLevel(int Level) {
   CurrentLevel = Level;
-  return Ok;
+  return Ya3dsOk;
 }

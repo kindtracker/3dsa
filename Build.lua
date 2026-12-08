@@ -6,7 +6,7 @@ local LDFlags = "-lSDL2 -lm -lcapstone -fsanitize=address,undefined"
 local CCompiler = Prefix .. "ccache cc"
 local Linker = Prefix .. "ccache cc"
 
-local Output = "3dsa"
+local Output = "ya3ds"
 
 local CFiles = {
 	"Source/Main.c",

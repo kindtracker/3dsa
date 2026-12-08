@@ -1,4 +1,4 @@
-#include "3dsa.h"
+#include "Ya3ds.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -59,7 +59,7 @@ int main(int Argc, char *Argv[]) {
   free(FileObject);
   free(InputFile);
 
-  if (Result == Fail) {
+  if (Result == Ya3dsFail) {
     return 1;
   }
 
