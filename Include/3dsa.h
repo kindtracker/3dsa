@@ -19,5 +19,24 @@
 
 #define StrDup(String) strcpy(Malloc(strlen(String) + 1), String)
 
+typedef struct {
+  const char *AbsoluteEntries;
+  uint32_t AbsoluteCount;
+  const char *RelativeEntries;
+  uint32_t RelativeCount;
+} RelocationTableType;
+
+typedef struct {
+  uint32_t CodeSegmentSize;
+  uint32_t RodataSegmentSize;
+  uint32_t DataSegmentSize;
+  uint32_t BssSize;
+  const char *CodeSegment;
+  const char *RodataSegment;
+  const char *DataSegment;
+  RelocationTableType Relocations[3];
+} FileObjectType;
+
 const char *Fopen(const char *FileName, const char *Mode);
-int ArmRecompile(const uint8_t *Code);
+int ArmRecompile(const char *Code);
+FileObjectType *Parse3dsxFile(const char *File, size_t FileSize);

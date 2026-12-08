@@ -1,7 +1,7 @@
 #include "3dsa.h"
 #include <capstone/capstone.h>
 
-int ArmRecompile(const uint8_t *Code) {
+int ArmRecompile(const char *Code) {
   csh Handle;
 
   if (cs_open(CS_ARCH_ARM, CS_MODE_ARM, &Handle) != CS_ERR_OK) {

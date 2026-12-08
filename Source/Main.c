@@ -36,13 +36,14 @@ int main(int Argc, char *Argv[]) {
 
   const char *Code = Fopen(FilePath, "rb");
 
-  int Result = ArmRecompile((uint8_t *)Code);
-
-  free(Code);
+  int Result = ArmRecompile(Code);
 
   if (Result == Fail) {
+    free(Code);
     return 1;
   }
+
+  free(Code);
 
   return 0;
 }
