@@ -1,4 +1,10 @@
 Build
+build
 3dsa
 
 *.o
+*.smdh
+*.elf
+*.lst
+*.map
+*.d

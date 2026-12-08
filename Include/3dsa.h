@@ -1,5 +1,6 @@
 #pragma once
 #include "Logger.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,4 +19,5 @@
 
 #define StrDup(String) strcpy(Malloc(strlen(String) + 1), String)
 
-const char *Fopen(const char *FileName);
+const char *Fopen(const char *FileName, const char *Mode);
+int ArmRecompile(const uint8_t *Code);

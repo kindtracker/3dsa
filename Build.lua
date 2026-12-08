@@ -10,6 +10,7 @@ local Output = "3dsa"
 
 local CFiles = {
 	"Source/Main.c",
+	"Source/ArmRecompiler.c",
 	"Source/Helpers/File.c",
 	"Source/Logging/Logger.c",
 }

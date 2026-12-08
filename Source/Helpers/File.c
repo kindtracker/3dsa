@@ -1,8 +1,8 @@
 #include "3dsa.h"
 #include <stdio.h>
 
-const char *Fopen(const char *FileName) {
-  FILE *FilePtr = fopen(FileName, "r");
+const char *Fopen(const char *FileName, const char *Mode) {
+  FILE *FilePtr = fopen(FileName, Mode);
   if (!FilePtr) {
     LogWarn("Failed to open file: %s", FileName);
     return NULL;
