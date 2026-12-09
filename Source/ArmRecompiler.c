@@ -249,10 +249,211 @@ static int ArmRecompileLdr(cs_insn *Instruction) {
                BaseName);
     break;
   }
-
   default:
     return Ya3dsFail;
   }
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompileOperator(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  int Count = 3;
+
+  switch (Instruction->id) {
+  case ARM_INS_MLA:
+  case ARM_INS_MLS:
+  case ARM_INS_UMULL:
+  case ARM_INS_SMULL:
+  case ARM_INS_UMLAL:
+  case ARM_INS_SMLAL:
+    Count = 4;
+    break;
+  }
+
+  RequireCount(Arm, Count);
+
+  cs_arm_op *Destination = Operand(Arm, 0);
+  cs_arm_op *Source1 = Operand(Arm, 1);
+  cs_arm_op *Source2 = Operand(Arm, 2);
+
+  RequireType(Destination, ARM_OP_REG);
+  RequireType(Source1, ARM_OP_REG);
+
+  const char *DestinationName = RegisterName(Destination);
+  const char *Source1Name = RegisterName(Source1);
+
+  Require(DestinationName != NULL);
+  Require(Source1Name != NULL);
+
+  char Right[64];
+
+  if (IsRegister(Source2)) {
+    const char *Name = RegisterName(Source2);
+    Require(Name != NULL);
+    snprintf(Right, sizeof(Right), "%s", Name);
+  } else if (IsImmediate(Source2)) {
+    snprintf(Right, sizeof(Right), "0x%x", (uint32_t)Source2->imm);
+  } else {
+    return Ya3dsFail;
+  }
+
+  const char *Condition = NULL;
+
+  switch (Arm->cc) {
+  case ARM_CC_EQ:
+    Condition = "Cpsr.Z == 1";
+    break;
+  case ARM_CC_NE:
+    Condition = "Cpsr.Z == 0";
+    break;
+  case ARM_CC_HS:
+    Condition = "Cpsr.C == 1";
+    break;
+  case ARM_CC_LO:
+    Condition = "Cpsr.C == 0";
+    break;
+  case ARM_CC_MI:
+    Condition = "Cpsr.N == 1";
+    break;
+  case ARM_CC_PL:
+    Condition = "Cpsr.N == 0";
+    break;
+  case ARM_CC_VS:
+    Condition = "Cpsr.V == 1";
+    break;
+  case ARM_CC_VC:
+    Condition = "Cpsr.V == 0";
+    break;
+  case ARM_CC_HI:
+    Condition = "Cpsr.C && !Cpsr.Z";
+    break;
+  case ARM_CC_LS:
+    Condition = "!Cpsr.C || Cpsr.Z";
+    break;
+  case ARM_CC_GE:
+    Condition = "Cpsr.N == Cpsr.V";
+    break;
+  case ARM_CC_LT:
+    Condition = "Cpsr.N != Cpsr.V";
+    break;
+  case ARM_CC_GT:
+    Condition = "!Cpsr.Z && Cpsr.N == Cpsr.V";
+    break;
+  case ARM_CC_LE:
+    Condition = "Cpsr.Z || Cpsr.N != Cpsr.V";
+    break;
+  case ARM_CC_AL:
+  case ARM_CC_INVALID:
+    break;
+  default:
+    return Ya3dsFail;
+  }
+
+  if (Condition != NULL)
+    AppendLine("if (%s) {", Condition);
+
+  const char *Prefix = Condition != NULL ? "  " : "";
+
+  if (Instruction->id == ARM_INS_ADD) {
+    AppendLine("%s%s = %s + %s;", Prefix, DestinationName, Source1Name, Right);
+  } else if (Instruction->id == ARM_INS_ADC) {
+    AppendLine("%s%s = %s + %s + Cpsr.C;", Prefix, DestinationName, Source1Name,
+               Right);
+  } else if (Instruction->id == ARM_INS_SUB) {
+    AppendLine("%s%s = %s - %s;", Prefix, DestinationName, Source1Name, Right);
+  } else if (Instruction->id == ARM_INS_SBC) {
+    AppendLine("%s%s = %s - %s - !Cpsr.C;", Prefix, DestinationName,
+               Source1Name, Right);
+  } else if (Instruction->id == ARM_INS_RSB) {
+    AppendLine("%s%s = %s - %s;", Prefix, DestinationName, Right, Source1Name);
+  } else if (Instruction->id == ARM_INS_RSC) {
+    AppendLine("%s%s = %s - %s - !Cpsr.C;", Prefix, DestinationName, Right,
+               Source1Name);
+  } else if (Instruction->id == ARM_INS_MUL) {
+    AppendLine("%s%s = %s * %s;", Prefix, DestinationName, Source1Name, Right);
+  } else if (Instruction->id == ARM_INS_MLA) {
+    cs_arm_op *Accumulator = Operand(Arm, 3);
+    RequireType(Accumulator, ARM_OP_REG);
+
+    const char *AccumulatorName = RegisterName(Accumulator);
+    Require(AccumulatorName != NULL);
+
+    AppendLine("%s%s = (%s * %s) + %s;", Prefix, DestinationName, Source1Name,
+               Right, AccumulatorName);
+  } else if (Instruction->id == ARM_INS_MLS) {
+    cs_arm_op *Accumulator = Operand(Arm, 3);
+    RequireType(Accumulator, ARM_OP_REG);
+
+    const char *AccumulatorName = RegisterName(Accumulator);
+    Require(AccumulatorName != NULL);
+
+    AppendLine("%s%s = %s - (%s * %s);", Prefix, DestinationName,
+               AccumulatorName, Source1Name, Right);
+  } else if (Instruction->id == ARM_INS_UMULL ||
+             Instruction->id == ARM_INS_SMULL ||
+             Instruction->id == ARM_INS_UMLAL ||
+             Instruction->id == ARM_INS_SMLAL) {
+
+    cs_arm_op *DestinationHigh = Operand(Arm, 1);
+    cs_arm_op *SourceLow = Operand(Arm, 2);
+    cs_arm_op *SourceHigh = Operand(Arm, 3);
+
+    RequireType(DestinationHigh, ARM_OP_REG);
+    RequireType(SourceLow, ARM_OP_REG);
+    RequireType(SourceHigh, ARM_OP_REG);
+
+    const char *HighName = RegisterName(DestinationHigh);
+    const char *LowSourceName = RegisterName(SourceLow);
+    const char *HighSourceName = RegisterName(SourceHigh);
+
+    Require(HighName != NULL);
+    Require(LowSourceName != NULL);
+    Require(HighSourceName != NULL);
+
+    if (Instruction->id == ARM_INS_UMULL) {
+      AppendLine("{");
+      AppendLine("  uint64_t Result = (uint64_t)%s * %s;", LowSourceName,
+                 HighSourceName);
+      AppendLine("  %s = (uint32_t)Result;", DestinationName);
+      AppendLine("  %s = (uint32_t)(Result >> 32);", HighName);
+      AppendLine("}");
+    } else if (Instruction->id == ARM_INS_SMULL) {
+      AppendLine("{");
+      AppendLine("  int64_t Result = (int64_t)(int32_t)%s * "
+                 "(int32_t)%s;",
+                 LowSourceName, HighSourceName);
+      AppendLine("  %s = (uint32_t)Result;", DestinationName);
+      AppendLine("  %s = (uint32_t)((uint64_t)Result >> 32);", HighName);
+      AppendLine("}");
+    } else if (Instruction->id == ARM_INS_UMLAL) {
+      AppendLine("{");
+      AppendLine("  uint64_t Result = ((uint64_t)%s << 32) | %s;", HighName,
+                 DestinationName);
+      AppendLine("  Result += (uint64_t)%s * %s;", LowSourceName,
+                 HighSourceName);
+      AppendLine("  %s = (uint32_t)Result;", DestinationName);
+      AppendLine("  %s = (uint32_t)(Result >> 32);", HighName);
+      AppendLine("}");
+    } else {
+      AppendLine("{");
+      AppendLine("  int64_t Result = (int64_t)"
+                 "(((uint64_t)%s << 32) | %s);",
+                 HighName, DestinationName);
+      AppendLine("  Result += (int64_t)(int32_t)%s * "
+                 "(int32_t)%s;",
+                 LowSourceName, HighSourceName);
+      AppendLine("  %s = (uint32_t)Result;", DestinationName);
+      AppendLine("  %s = (uint32_t)((uint64_t)Result >> 32);", HighName);
+      AppendLine("}");
+    }
+  } else {
+    return Ya3dsFail;
+  }
+
+  if (Condition != NULL)
+    AppendLine("}");
 
   return Ya3dsOk;
 }
@@ -289,16 +490,26 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_LDRD:
   case ARM_INS_LDRH:
   case ARM_INS_LDRSB:
+  case ARM_INS_LDRSBT:
   case ARM_INS_LDRSH:
   case ARM_INS_LDRT:
-  case ARM_INS_LDRHT:
-  case ARM_INS_LDRSBT:
-  case ARM_INS_LDRSHT:
     Status = ArmRecompileLdr(Instruction);
     break;
-  default:
-    AppendLine("// Unsupported instruction");
-    return Ya3dsFail;
+  case ARM_INS_ADD:
+  case ARM_INS_ADC:
+  case ARM_INS_SUB:
+  case ARM_INS_SBC:
+  case ARM_INS_RSB:
+  case ARM_INS_RSC:
+  case ARM_INS_MUL:
+  case ARM_INS_MLA:
+  case ARM_INS_MLS:
+  case ARM_INS_UMULL:
+  case ARM_INS_SMULL:
+  case ARM_INS_UMLAL:
+  case ARM_INS_SMLAL:
+    Status = ArmRecompileOperator(Instruction);
+    break;
   }
 
   return Status;
