@@ -39,10 +39,10 @@
  *     SMLAL: Implemented (Not tested)
  *
  *   Comparisons (ArmRecompileCompare):
- *     CMP: Not implemented
- *     CMN: Not implemented
- *     TST: Not implemented
- *     TEQ: Not implemented
+ *     CMP: Implemented (Not tested)
+ *     CMN: Implemented (Not tested)
+ *     TST: Implemented (Not tested)
+ *     TEQ: Implemented (Not tested)
  *
  *   Branching (ArmRecompileBranch):
  *     B:   Implemented (Not tested)
@@ -63,19 +63,19 @@
  *     LDRT:  Implemented (Not tested)
  *
  *   Store (ArmRecompileStore):
- *     STR:   Implemented
- *     STRB:  Implemented
- *     STRBT: Implemented
- *     STRD:  Implemented
- *     STRH:  Implemented
- *     STRHT: Implemented
- *     STRT:  Implemented
+ *     STR:   Implemented (Not tested)
+ *     STRB:  Implemented (Not tested)
+ *     STRBT: Implemented (Not tested)
+ *     STRD:  Implemented (Not tested)
+ *     STRH:  Implemented (Not tested)
+ *     STRHT: Implemented (Not tested)
+ *     STRT:  Implemented (Not tested)
  *
  *   Multiple Load/Store (ArmRecompileMultipleLoadStore):
- *     LDM: Implemented
- *     STM: Implemented
- *     PUSH: Implemented
- *     POP:  Implemented
+ *     LDM: Implemented (Not tested)
+ *     STM: Implemented (Not tested)
+ *     PUSH: Implemented (Not tested)
+ *     POP:  Implemented (Not tested)
  *
  *   Swap (ArmRecompileSwap):
  *     SWP:  Not implemented
@@ -294,46 +294,46 @@ static const char *GetCondition(cs_arm *Arm) {
 
   switch (Arm->cc) {
   case ARM_CC_EQ:
-    Condition = "Cpsr.Z == 1";
+    Condition = "cpsr.Z == 1";
     break;
   case ARM_CC_NE:
-    Condition = "Cpsr.Z == 0";
+    Condition = "cpsr.Z == 0";
     break;
   case ARM_CC_HS:
-    Condition = "Cpsr.C == 1";
+    Condition = "cpsr.C == 1";
     break;
   case ARM_CC_LO:
-    Condition = "Cpsr.C == 0";
+    Condition = "cpsr.C == 0";
     break;
   case ARM_CC_MI:
-    Condition = "Cpsr.N == 1";
+    Condition = "cpsr.N == 1";
     break;
   case ARM_CC_PL:
-    Condition = "Cpsr.N == 0";
+    Condition = "cpsr.N == 0";
     break;
   case ARM_CC_VS:
-    Condition = "Cpsr.V == 1";
+    Condition = "cpsr.V == 1";
     break;
   case ARM_CC_VC:
-    Condition = "Cpsr.V == 0";
+    Condition = "cpsr.V == 0";
     break;
   case ARM_CC_HI:
-    Condition = "Cpsr.C && !Cpsr.Z";
+    Condition = "cpsr.C && !Cpsr.Z";
     break;
   case ARM_CC_LS:
-    Condition = "!Cpsr.C || Cpsr.Z";
+    Condition = "!cpsr.C || Cpsr.Z";
     break;
   case ARM_CC_GE:
-    Condition = "Cpsr.N == Cpsr.V";
+    Condition = "cpsr.N == Cpsr.V";
     break;
   case ARM_CC_LT:
-    Condition = "Cpsr.N != Cpsr.V";
+    Condition = "cpsr.N != Cpsr.V";
     break;
   case ARM_CC_GT:
-    Condition = "!Cpsr.Z && Cpsr.N == Cpsr.V";
+    Condition = "!cpsr.Z && Cpsr.N == Cpsr.V";
     break;
   case ARM_CC_LE:
-    Condition = "Cpsr.Z || Cpsr.N != Cpsr.V";
+    Condition = "cpsr.Z || Cpsr.N != Cpsr.V";
     break;
   case ARM_CC_AL:
   case ARM_CC_INVALID:
@@ -600,7 +600,6 @@ static int ArmRecompileMultipleLoadStore(cs_insn *Instruction) {
     Before = 0;
     IsLoad = 1;
     break;
-
   default:
     return Ya3dsFail;
   }
@@ -677,6 +676,57 @@ static int ArmRecompileMultipleLoadStore(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
+static int ArmRecompileCompare(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  RequireCount(Arm, 2);
+
+  cs_arm_op *Operand1 = Operand(Arm, 0);
+  cs_arm_op *Operand2 = Operand(Arm, 1);
+
+  RequireType(Operand1, ARM_OP_REG);
+  RequireTypes(Operand2, ARM_OP_REG, ARM_OP_IMM);
+
+  const char *Operand1Name = RegisterName(Operand1);
+  Require(Operand1Name != NULL);
+
+  char Operand2Name[64];
+
+  if (IsImmediate(Operand2)) {
+    snprintf(Operand2Name, sizeof(Operand2Name), "0x%x",
+             (uint32_t)Operand2->imm);
+  } else {
+    const char *Name = RegisterName(Operand2);
+    Require(Name != NULL);
+    snprintf(Operand2Name, sizeof(Operand2Name), "%s", Name);
+  }
+
+  char Operator;
+
+  switch (Instruction->id) {
+  case ARM_INS_CMP:
+    Operator = '-';
+    break;
+  case ARM_INS_CMN:
+    Operator = '+';
+    break;
+  case ARM_INS_TST:
+    Operator = '&';
+    break;
+  case ARM_INS_TEQ:
+    Operator = '^';
+    break;
+  default:
+    return Ya3dsFail;
+  }
+
+  AppendLine("uint32_t Result = %s %c %s;", Operand1Name, Operator,
+             Operand2Name);
+  AppendLine("Cpsr.Z = (Result == 0);");
+
+  return Ya3dsOk;
+}
+
 static int ArmRecompileDataProcess(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
@@ -748,17 +798,17 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
   if (Instruction->id == ARM_INS_ADD) {
     AppendLine("%s%s = %s + %s;", Prefix, DestinationName, Source1Name, Right);
   } else if (Instruction->id == ARM_INS_ADC) {
-    AppendLine("%s%s = %s + %s + Cpsr.C;", Prefix, DestinationName, Source1Name,
+    AppendLine("%s%s = %s + %s + cpsr.C;", Prefix, DestinationName, Source1Name,
                Right);
   } else if (Instruction->id == ARM_INS_SUB) {
     AppendLine("%s%s = %s - %s;", Prefix, DestinationName, Source1Name, Right);
   } else if (Instruction->id == ARM_INS_SBC) {
-    AppendLine("%s%s = %s - %s - !Cpsr.C;", Prefix, DestinationName,
+    AppendLine("%s%s = %s - %s - !cpsr.C;", Prefix, DestinationName,
                Source1Name, Right);
   } else if (Instruction->id == ARM_INS_RSB) {
     AppendLine("%s%s = %s - %s;", Prefix, DestinationName, Right, Source1Name);
   } else if (Instruction->id == ARM_INS_RSC) {
-    AppendLine("%s%s = %s - %s - !Cpsr.C;", Prefix, DestinationName, Right,
+    AppendLine("%s%s = %s - %s - !cpsr.C;", Prefix, DestinationName, Right,
                Source1Name);
   } else if (Instruction->id == ARM_INS_MUL) {
     AppendLine("%s%s = %s * %s;", Prefix, DestinationName, Source1Name, Right);
@@ -802,30 +852,23 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     Require(HighSourceName != NULL);
 
     if (Instruction->id == ARM_INS_UMULL) {
-      AppendLine("{");
       AppendLine("uint64_t Result = (uint64_t)%s * %s;", LowSourceName,
                  HighSourceName);
       AppendLine("%s = (uint32_t)Result;", DestinationName);
       AppendLine("%s = (uint32_t)(Result >> 32);", HighName);
-      AppendLine("}");
     } else if (Instruction->id == ARM_INS_SMULL) {
-      AppendLine("{");
       AppendLine("int64_t Result = (int64_t)(int32_t)%s * "
                  "(int32_t)%s;",
                  LowSourceName, HighSourceName);
       AppendLine("%s = (uint32_t)Result;", DestinationName);
       AppendLine("%s = (uint32_t)((uint64_t)Result >> 32);", HighName);
-      AppendLine("}");
     } else if (Instruction->id == ARM_INS_UMLAL) {
-      AppendLine("{");
       AppendLine("uint64_t Result = ((uint64_t)%s << 32) | %s;", HighName,
                  DestinationName);
       AppendLine("Result += (uint64_t)%s * %s;", LowSourceName, HighSourceName);
       AppendLine("%s = (uint32_t)Result;", DestinationName);
       AppendLine("%s = (uint32_t)(Result >> 32);", HighName);
-      AppendLine("}");
     } else {
-      AppendLine("{");
       AppendLine("int64_t Result = (int64_t)"
                  "(((uint64_t)%s << 32) | %s);",
                  HighName, DestinationName);
@@ -834,7 +877,6 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
                  LowSourceName, HighSourceName);
       AppendLine("%s = (uint32_t)Result;", DestinationName);
       AppendLine("%s = (uint32_t)((uint64_t)Result >> 32);", HighName);
-      AppendLine("}");
     }
   } else if (Instruction->id == ARM_INS_MOV) {
     if (IsImmediate(Source1)) {
@@ -938,7 +980,12 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_POP:
     Status = ArmRecompileMultipleLoadStore(Instruction);
     break;
-
+  case ARM_INS_CMP:
+  case ARM_INS_CMN:
+  case ARM_INS_TST:
+  case ARM_INS_TEQ:
+    Status = ArmRecompileCompare(Instruction);
+    break;
   case ARM_INS_MOV:
   case ARM_INS_AND:
   case ARM_INS_EOR:
