@@ -1222,13 +1222,13 @@ int ArmRecompileVfp(cs_insn *Instruction) {
   case ARM_INS_VCMP:
   case ARM_INS_VCMPE:
     AppendLine("if (%s == %s) {", DestinationName, SourceName);
-    AppendLine("    FPSCR = (FPSCR & 0x0FFFFFFF) | 0x60000000;");
+    AppendLine("    FpScr = (FPSCR & 0x0FFFFFFF) | 0x60000000;");
     AppendLine("} else if (%s < %s) {", DestinationName, SourceName);
-    AppendLine("    FPSCR = (FPSCR & 0x0FFFFFFF) | 0x80000000;");
+    AppendLine("    FpScr = (FPSCR & 0x0FFFFFFF) | 0x80000000;");
     AppendLine("} else if (%s > %s) {", DestinationName, SourceName);
-    AppendLine("    FPSCR = (FPSCR & 0x0FFFFFFF) | 0x20000000;");
+    AppendLine("    FpScr = (FPSCR & 0x0FFFFFFF) | 0x20000000;");
     AppendLine("} else {");
-    AppendLine("    FPSCR = (FPSCR & 0x0FFFFFFF) | 0x30000000;");
+    AppendLine("    FpScr = (FPSCR & 0x0FFFFFFF) | 0x30000000;");
     AppendLine("}");
     break;
   case ARM_INS_VCVT:
@@ -1240,11 +1240,97 @@ int ArmRecompileVfp(cs_insn *Instruction) {
                SourceName);
     break;
   case ARM_INS_VMRS:
-    AppendLine("%s = FPSCR;", DestinationName);
+    AppendLine("%s = FpScr;", DestinationName);
     break;
   case ARM_INS_VMSR:
-    AppendLine("%sFPSCR = %s;", DestinationName);
+    AppendLine("FpScr = %s;", DestinationName);
     break;
+  default:
+    return Ya3dsFail;
+  }
+
+  if (Condition) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
+int ArmRecompileExclusive(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  switch (Instruction->id) {
+  case ARM_INS_CLREX: {
+    AppendLine("    ExclusiveMonitorClear();");
+    break;
+  }
+
+  case ARM_INS_LDREX:
+  case ARM_INS_LDREXB:
+  case ARM_INS_LDREXH: {
+    cs_arm_op *Destination = DestinationOperand(Arm);
+    cs_arm_op *Memory = SourceOperand(Arm, 1);
+
+    const char *DestinationName = RegisterName(Destination);
+    const char *BaseName = RegisterName(Operand(Arm, 1));
+
+    int Size = Instruction->id == ARM_INS_LDREXB   ? 1
+               : Instruction->id == ARM_INS_LDREXH ? 2
+                                                   : 4;
+
+    int Offset = Memory->mem.disp;
+
+    if (Memory->subtracted) {
+      Offset = -Offset;
+    }
+
+    AppendLine("uint32_t Address = %s + %d;", BaseName, Offset);
+    AppendLine("ExclusiveMonitorLoad(Address, %d);", Size);
+
+    if (Size == 1) {
+      AppendLine("%s = MemoryRead8(Address);", DestinationName);
+    } else if (Size == 2) {
+      AppendLine("%s = MemoryRead16(Address);", DestinationName);
+    } else {
+      AppendLine("%s = MemoryRead32(Address);", DestinationName);
+    }
+
+    break;
+  }
+
+  case ARM_INS_STREX:
+  case ARM_INS_STREXB:
+  case ARM_INS_STREXH: {
+    cs_arm_op *Status = DestinationOperand(Arm);
+    cs_arm_op *Value = SourceOperand(Arm, 1);
+    cs_arm_op *Memory = SourceOperand(Arm, 2);
+
+    const char *StatusName = RegisterName(Status);
+    const char *ValueName = RegisterName(Value);
+    const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
+
+    int Size = Instruction->id == ARM_INS_STREXB   ? 1
+               : Instruction->id == ARM_INS_STREXH ? 2
+                                                   : 4;
+
+    int Offset = Memory->mem.disp;
+
+    if (Memory->subtracted) {
+      Offset = -Offset;
+    }
+
+    AppendLine("uint32_t Address = R[%s] + %d;", BaseName, Offset);
+    AppendLine("%s = ExclusiveMonitorStore(Address, %d, R[%s]);", StatusName,
+               Size, ValueName);
+
+    break;
+  }
   default:
     return Ya3dsFail;
   }
@@ -1353,6 +1439,17 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_SVC:
   case ARM_INS_UDF:
     Status = ArmRecompileException(Instruction);
+    break;
+  case ARM_INS_LDREX:
+  case ARM_INS_LDREXB:
+  case ARM_INS_LDREXH:
+  case ARM_INS_LDREXD:
+  case ARM_INS_STREX:
+  case ARM_INS_STREXB:
+  case ARM_INS_STREXH:
+  case ARM_INS_STREXD:
+  case ARM_INS_CLREX:
+    Status = ArmRecompileExclusive(Instruction);
     break;
   case ARM_INS_MOV:
   case ARM_INS_AND:
