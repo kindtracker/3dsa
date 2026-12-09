@@ -3,6 +3,7 @@
 #include <capstone/capstone.h>
 #include <inttypes.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 
 /*
@@ -45,9 +46,9 @@
  *
  *   Branching (ArmRecompileBranch):
  *     B:   Implemented (Not tested)
- *     BL:  Not implemented
- *     BX:  Not implemented
- *     BLX: Not implemented
+ *     BL:  implemented (Not tested)
+ *     BX:  implemented (Not tested)
+ *     BLX: implemented (Not tested)
  *
  *   Load (ArmRecompileLoad):
  *     LDR:   Implemented (Not tested)
@@ -344,42 +345,71 @@ static const char *GetCondition(cs_arm *Arm) {
   return Condition;
 }
 
-static int ArmRecompileMove(cs_insn *Instruction) {
-  cs_arm *Arm = &Instruction->detail->arm;
-
-  RequireCount(Arm, 2);
-
-  cs_arm_op *Destination = DestinationOperand(Arm);
-  cs_arm_op *Source = SourceOperand(Arm, 1);
-
-  RequireType(Destination, ARM_OP_REG);
-
-  switch (Source->type) {
-  case ARM_OP_REG:
-    AppendLine("%s = %s;", RegisterName(Destination), RegisterName(Source));
-    break;
-
-  case ARM_OP_IMM:
-    AppendLine("%s = 0x%x;", RegisterName(Destination), (uint32_t)Source->imm);
-    break;
-
-  default:
-    return Ya3dsFail;
-  }
-
-  return Ya3dsOk;
-}
-
 static int ArmRecompileBranch(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
   RequireCount(Arm, 1);
 
   cs_arm_op *Destination = DestinationOperand(Arm);
+  char DestinationName[64];
 
-  RequireType(Destination, ARM_OP_IMM);
+  bool IsExchange =
+      Instruction->id == ARM_INS_BX || Instruction->id == ARM_INS_BLX;
 
-  AppendLine("Pc = 0x%08x;", (uint32_t)Destination->imm);
+  if (IsExchange && IsRegister(Destination)) {
+    const char *Name = RegisterName(Destination);
+    Require(Name != NULL);
+
+    snprintf(DestinationName, sizeof(DestinationName), "%s", Name);
+  } else {
+    RequireType(Destination, ARM_OP_IMM);
+
+    snprintf(DestinationName, sizeof(DestinationName), "0x%08x",
+             (uint32_t)Destination->imm);
+  }
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition != NULL) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  const char *Prefix = Condition != NULL ? "  " : "";
+
+  switch (Instruction->id) {
+  case ARM_INS_B:
+    AppendLine("%spc = %s;", Prefix, DestinationName);
+    break;
+
+  case ARM_INS_BL:
+    AppendLine("%slr = pc + 4;", Prefix);
+    AppendLine("%spc = %s;", Prefix, DestinationName);
+    break;
+
+  case ARM_INS_BX:
+    AppendLine("%spc = %s & ~1u;", Prefix, DestinationName);
+    AppendLine("%sThumbMode = %s & 1;", Prefix, DestinationName);
+    break;
+
+  case ARM_INS_BLX:
+    AppendLine("%slr = pc + 4;", Prefix);
+
+    if (IsRegister(Destination)) {
+      AppendLine("%spc = %s & ~1u;", Prefix, DestinationName);
+      AppendLine("%sThumbMode = %s & 1;", Prefix, DestinationName);
+    } else {
+      AppendLine("%spc = %s & ~1u;", Prefix, DestinationName);
+      AppendLine("%sThumbMode = 1;", Prefix);
+    }
+    break;
+
+  default:
+    return Ya3dsFail;
+  }
+
+  if (Condition != NULL) {
+    AppendLine("}");
+  }
 
   return Ya3dsOk;
 }
@@ -516,7 +546,7 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 
   char Right[64];
 
-  if (IsRegister(Source2) && !Instruction->id != ARM_INS_MVN) {
+  if (IsRegister(Source2) && Instruction->id != ARM_INS_MVN) {
     const char *Name = RegisterName(Source2);
     Require(Name != NULL);
     snprintf(Right, sizeof(Right), "%s", Name);
@@ -594,38 +624,37 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 
     if (Instruction->id == ARM_INS_UMULL) {
       AppendLine("{");
-      AppendLine("  uint64_t Result = (uint64_t)%s * %s;", LowSourceName,
+      AppendLine("uint64_t Result = (uint64_t)%s * %s;", LowSourceName,
                  HighSourceName);
-      AppendLine("  %s = (uint32_t)Result;", DestinationName);
-      AppendLine("  %s = (uint32_t)(Result >> 32);", HighName);
+      AppendLine("%s = (uint32_t)Result;", DestinationName);
+      AppendLine("%s = (uint32_t)(Result >> 32);", HighName);
       AppendLine("}");
     } else if (Instruction->id == ARM_INS_SMULL) {
       AppendLine("{");
-      AppendLine("  int64_t Result = (int64_t)(int32_t)%s * "
+      AppendLine("int64_t Result = (int64_t)(int32_t)%s * "
                  "(int32_t)%s;",
                  LowSourceName, HighSourceName);
-      AppendLine("  %s = (uint32_t)Result;", DestinationName);
-      AppendLine("  %s = (uint32_t)((uint64_t)Result >> 32);", HighName);
+      AppendLine("%s = (uint32_t)Result;", DestinationName);
+      AppendLine("%s = (uint32_t)((uint64_t)Result >> 32);", HighName);
       AppendLine("}");
     } else if (Instruction->id == ARM_INS_UMLAL) {
       AppendLine("{");
-      AppendLine("  uint64_t Result = ((uint64_t)%s << 32) | %s;", HighName,
+      AppendLine("uint64_t Result = ((uint64_t)%s << 32) | %s;", HighName,
                  DestinationName);
-      AppendLine("  Result += (uint64_t)%s * %s;", LowSourceName,
-                 HighSourceName);
-      AppendLine("  %s = (uint32_t)Result;", DestinationName);
-      AppendLine("  %s = (uint32_t)(Result >> 32);", HighName);
+      AppendLine("Result += (uint64_t)%s * %s;", LowSourceName, HighSourceName);
+      AppendLine("%s = (uint32_t)Result;", DestinationName);
+      AppendLine("%s = (uint32_t)(Result >> 32);", HighName);
       AppendLine("}");
     } else {
       AppendLine("{");
-      AppendLine("  int64_t Result = (int64_t)"
+      AppendLine("int64_t Result = (int64_t)"
                  "(((uint64_t)%s << 32) | %s);",
                  HighName, DestinationName);
-      AppendLine("  Result += (int64_t)(int32_t)%s * "
+      AppendLine("Result += (int64_t)(int32_t)%s * "
                  "(int32_t)%s;",
                  LowSourceName, HighSourceName);
-      AppendLine("  %s = (uint32_t)Result;", DestinationName);
-      AppendLine("  %s = (uint32_t)((uint64_t)Result >> 32);", HighName);
+      AppendLine("%s = (uint32_t)Result;", DestinationName);
+      AppendLine("%s = (uint32_t)((uint64_t)Result >> 32);", HighName);
       AppendLine("}");
     }
   } else if (Instruction->id == ARM_INS_MOV) {
@@ -692,6 +721,9 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
 
   switch (Instruction->id) {
   case ARM_INS_B:
+  case ARM_INS_BL:
+  case ARM_INS_BX:
+  case ARM_INS_BLX:
     Status = ArmRecompileBranch(Instruction);
     break;
   case ARM_INS_LDC:
