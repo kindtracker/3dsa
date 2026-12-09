@@ -5,6 +5,226 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+/*
+ * Architecture:
+ *   -march=armv6k
+ *   -mtune=mpcore
+ *   -mfloat-abi=hard
+ *   -mtp=soft
+ *
+ * Instruction Set:
+ *   ARM (A32) only.
+ *
+ * Instructions:
+ *
+ *   Data Processing (ArmRecompileDataProcess):
+ *     ADC:  Implemented (Not tested)
+ *     ADD:  Implemented (Not tested)
+ *     AND:  Implemented (Not tested)
+ *     BIC:  Implemented (Not tested)
+ *     EOR:  Implemented (Not tested)
+ *     MOV:  Implemented (Not tested)
+ *     MVN:  Implemented (Not tested)
+ *     ORR:  Implemented (Not tested)
+ *     RSB:  Implemented (Not tested)
+ *     RSC:  Implemented (Not tested)
+ *     SBC:  Implemented (Not tested)
+ *     SUB:  Implemented (Not tested)
+ *
+ *   Multiply (ArmRecompileMultiply):
+ *     MUL:   Implemented (Not tested)
+ *     MLA:   Implemented (Not tested)
+ *     UMULL: Implemented (Not tested)
+ *     UMLAL: Implemented (Not tested)
+ *     SMULL: Implemented (Not tested)
+ *     SMLAL: Implemented (Not tested)
+ *
+ *   Comparisons (ArmRecompileCompare):
+ *     CMP: Not implemented
+ *     CMN: Not implemented
+ *     TST: Not implemented
+ *     TEQ: Not implemented
+ *
+ *   Branching (ArmRecompileBranch):
+ *     B:   Implemented (Not tested)
+ *     BL:  Not implemented
+ *     BX:  Not implemented
+ *     BLX: Not implemented
+ *
+ *   Load (ArmRecompileLoad):
+ *     LDR:   Implemented (Not tested)
+ *     LDRB:  Implemented (Not tested)
+ *     LDRBT: Implemented (Not tested)
+ *     LDRD:  Implemented (Not tested)
+ *     LDRH:  Implemented (Not tested)
+ *     LDRSB: Implemented (Not tested)
+ *     LDRSBT: Implemented (Not tested)
+ *     LDRSH: Implemented (Not tested)
+ *     LDRSHT: Not implemented
+ *     LDRT:  Implemented (Not tested)
+ *
+ *   Store (ArmRecompileStore):
+ *     STR:   Not implemented
+ *     STRB:  Not implemented
+ *     STRBT: Not implemented
+ *     STRD:  Not implemented
+ *     STRH:  Not implemented
+ *     STRHT: Not implemented
+ *     STRT:  Not implemented
+ *
+ *   Multiple Load/Store (ArmRecompileMultipleLoadStore):
+ *     LDM: Not implemented
+ *     STM: Not implemented
+ *     PUSH: Not implemented
+ *     POP:  Not implemented
+ *
+ *   Swap (ArmRecompileSwap):
+ *     SWP:  Not implemented
+ *     SWPB: Not implemented
+ *
+ *   Shift (ArmRecompileShift):
+ *     LSL: Not implemented
+ *     LSR: Not implemented
+ *     ASR: Not implemented
+ *     ROR: Not implemented
+ *     RRX: Not implemented
+ *
+ *   Status Registers (ArmRecompileStatus):
+ *     MRS: Not implemented
+ *     MSR: Not implemented
+ *
+ *   Conditional Execution (ArmRecompileConditional):
+ *     Condition evaluation: Partially implemented
+ *     Conditional instructions: Partially implemented
+ *
+ *   Saturating Arithmetic (ArmRecompileQArithmetic):
+ *     QADD:  Not implemented
+ *     QDADD: Not implemented
+ *     QSUB:  Not implemented
+ *     QDSUB: Not implemented
+ *
+ *   DSP Multiply (ArmRecompileDspMultiply):
+ *     SMLAxy:  Not implemented
+ *     SMLAWy:  Not implemented
+ *     SMULxy:  Not implemented
+ *     SMULWy:  Not implemented
+ *     SMLALxy: Not implemented
+ *
+ *   DSP / Parallel Arithmetic (ArmRecompileDspArithmetic):
+ *     SADD16: Not implemented
+ *     SADD8:  Not implemented
+ *     SASX:   Not implemented
+ *     SSAX:   Not implemented
+ *     SSUB16: Not implemented
+ *     SSUB8:  Not implemented
+ *     UADD16: Not implemented
+ *     UADD8:  Not implemented
+ *     UASX:   Not implemented
+ *     USAX:   Not implemented
+ *     USUB16: Not implemented
+ *     USUB8:  Not implemented
+ *     QADD16: Not implemented
+ *     QADD8:  Not implemented
+ *     QASX:   Not implemented
+ *     QSAX:   Not implemented
+ *     QSUB16: Not implemented
+ *     QSUB8:  Not implemented
+ *     UQADD16: Not implemented
+ *     UQADD8:  Not implemented
+ *     UQASX:   Not implemented
+ *     UQSAX:   Not implemented
+ *     UQSUB16: Not implemented
+ *     UQSUB8:  Not implemented
+ *     SHADD16: Not implemented
+ *     SHADD8:  Not implemented
+ *     SHASX:   Not implemented
+ *     SHSAX:   Not implemented
+ *     SHSUB16: Not implemented
+ *     SHSUB8:  Not implemented
+ *     UHADD16: Not implemented
+ *     UHADD8:  Not implemented
+ *     UHASX:   Not implemented
+ *     UHSAX:   Not implemented
+ *     UHSUB16: Not implemented
+ *     UHSUB8:  Not implemented
+ *
+ *   DSP / Media (ArmRecompileDspMedia):
+ *     PKHBT: Not implemented
+ *     PKHTB: Not implemented
+ *     REV:   Not implemented
+ *     REV16: Not implemented
+ *     REVSH: Not implemented
+ *     SEL:   Not implemented
+ *     SSAT:  Not implemented
+ *     SSAT16: Not implemented
+ *     USAT:  Not implemented
+ *     USAT16: Not implemented
+ *     USAD8:  Not implemented
+ *     USADA8: Not implemented
+ *
+ *   Signed / Unsigned Extensions (ArmRecompileExtend):
+ *     SXTB:  Not implemented
+ *     SXTH:  Not implemented
+ *     SXTB16: Not implemented
+ *     SXTH:  Not implemented
+ *     UXTB:  Not implemented
+ *     UXTH:  Not implemented
+ *     UXTB16: Not implemented
+ *
+ *   Bit Operations (ArmRecompileBitOperations):
+ *     CLZ: Not implemented
+ *
+ *   Preload (ArmRecompilePreload):
+ *     PLD: Not implemented
+ *
+ *   Coprocessor (ArmRecompileCoprocessor):
+ *     CDP:   Not implemented
+ *     LDC:   Not implemented
+ *     LDC2:  Not implemented
+ *     MCR:   Not implemented
+ *     MCRR:  Not implemented
+ *     MRC:   Not implemented
+ *     MRRC:  Not implemented
+ *     STC:   Not implemented
+ *     STC2:  Not implemented
+ *
+ *   Synchronization (ArmRecompileSynchronization):
+ *     LDREX:  Not implemented
+ *     STREX:  Not implemented
+ *     LDREXB: Not implemented
+ *     STREXB: Not implemented
+ *     LDREXH: Not implemented
+ *     STREXH: Not implemented
+ *     LDREXD: Not implemented
+ *     STREXD: Not implemented
+ *     CLREX:  Not implemented
+ *
+ *   Memory Barriers (ArmRecompileMemoryBarrier):
+ *     DMB: Not implemented
+ *     DSB: Not implemented
+ *     ISB: Not implemented
+ *
+ *   System (ArmRecompileSystem):
+ *     CPS:    Not implemented
+ *     SETEND: Not implemented
+ *     WFE:    Not implemented
+ *     WFI:    Not implemented
+ *     SEV:    Not implemented
+ *     NOP:    Not implemented
+ *
+ *   Exceptions / Debug (ArmRecompileException):
+ *     BKPT: Not implemented
+ *     SVC:  Not implemented
+ *     UDF:  Not implemented
+ *
+ *   Return From Exception (ArmRecompileExceptionReturn):
+ *     RFE: Not implemented
+ *
+ *   Store Return State (ArmRecompileStoreReturnState):
+ *     SRS: Not implemented
+ *
+ */
+
 static csh Handle;
 
 int AppendLine(const char *Format, ...) {
@@ -115,7 +335,7 @@ static int ArmRecompileLdcLvVs(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
-static int ArmRecompileBitwiseEq(cs_insn *Instruction) {
+static int ArmRecompileBitwise(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
   Require(Arm->cc == ARM_CC_EQ);
@@ -195,7 +415,7 @@ static int ArmRecompileBitwiseEq(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
-static int ArmRecompileLdr(cs_insn *Instruction) {
+static int ArmRecompileLoad(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
   int IsDouble = Instruction->id == ARM_INS_LDRD;
@@ -256,7 +476,7 @@ static int ArmRecompileLdr(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
-static int ArmRecompileOperator(cs_insn *Instruction) {
+static int ArmRecompileDataProcess(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
   int Count = 3;
@@ -482,7 +702,7 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_ORR:
   case ARM_INS_BIC:
   case ARM_INS_MVN:
-    Status = ArmRecompileBitwiseEq(Instruction);
+    Status = ArmRecompileBitwise(Instruction);
     break;
   case ARM_INS_LDR:
   case ARM_INS_LDRB:
@@ -493,7 +713,7 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_LDRSBT:
   case ARM_INS_LDRSH:
   case ARM_INS_LDRT:
-    Status = ArmRecompileLdr(Instruction);
+    Status = ArmRecompileLoad(Instruction);
     break;
   case ARM_INS_ADD:
   case ARM_INS_ADC:
@@ -508,7 +728,7 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_SMULL:
   case ARM_INS_UMLAL:
   case ARM_INS_SMLAL:
-    Status = ArmRecompileOperator(Instruction);
+    Status = ArmRecompileDataProcess(Instruction);
     break;
   }
 
