@@ -181,32 +181,16 @@ int AppendLine(const char *Format, ...) {
   return Ya3dsOk;
 }
 
-#define Require(Condition)                                                     \
-  do {                                                                         \
-    if (!(Condition))                                                          \
-      return Ya3dsFail;                                                        \
-  } while (0)
-
-#define RequireCount(Arm, Count) Require((Arm)->op_count == (Count))
-#define RequireMinCount(Arm, Count) Require((Arm)->op_count >= (Count))
-
 #define Operand(Arm, Index) (&(Arm)->operands[Index])
 #define DestinationOperand(Arm) Operand(Arm, 0)
 #define SourceOperand(Arm, Index) Operand(Arm, Index)
+#define RegisterName(Operand) cs_reg_name(Handle, (Operand)->reg)
 
 #define IsRegister(Operand) ((Operand)->type == ARM_OP_REG)
 #define IsImmediate(Operand) ((Operand)->type == ARM_OP_IMM)
 #define IsMemory(Operand) ((Operand)->type == ARM_OP_MEM)
-
 #define IsRegisterOrImmediate(Operand)                                         \
   (IsRegister(Operand) || IsImmediate(Operand))
-
-#define RequireType(Operand, Type) Require((Operand)->type == (Type))
-
-#define RequireTypes(Operand, ...)                                             \
-  Require(IsOperandType((Operand)->type, __VA_ARGS__))
-
-#define RegisterName(Operand) cs_reg_name(Handle, (Operand)->reg)
 
 #define HandleInstruction(Id, Function)                                        \
   case Id:                                                                     \
@@ -291,8 +275,6 @@ static const char *GetCondition(cs_arm *Arm) {
 static int ArmRecompileBranch(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
-  RequireCount(Arm, 1);
-
   cs_arm_op *Destination = DestinationOperand(Arm);
   char DestinationName[64];
 
@@ -301,11 +283,9 @@ static int ArmRecompileBranch(cs_insn *Instruction) {
 
   if (IsExchange && IsRegister(Destination)) {
     const char *Name = RegisterName(Destination);
-    Require(Name != NULL);
 
     snprintf(DestinationName, sizeof(DestinationName), "%s", Name);
   } else {
-    RequireType(Destination, ARM_OP_IMM);
 
     snprintf(DestinationName, sizeof(DestinationName), "0x%08x",
              (uint32_t)Destination->imm);
@@ -367,22 +347,11 @@ static int ArmRecompileLoad(cs_insn *Instruction) {
 
   int IsDouble = Instruction->id == ARM_INS_LDRD;
 
-  RequireMinCount(Arm, IsDouble ? 3 : 2);
-
   cs_arm_op *Destination = Operand(Arm, 0);
   cs_arm_op *Memory = Operand(Arm, IsDouble ? 2 : 1);
 
-  RequireType(Destination, ARM_OP_REG);
-  RequireType(Memory, ARM_OP_MEM);
-
-  if (IsDouble) {
-    RequireType(Operand(Arm, 1), ARM_OP_REG);
-  }
-
   const char *DestinationName = RegisterName(Destination);
   const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
-
-  Require(BaseName != NULL);
 
   const char *Condition = GetCondition(Arm);
 
@@ -415,7 +384,6 @@ static int ArmRecompileLoad(cs_insn *Instruction) {
     break;
   case ARM_INS_LDRD: {
     cs_arm_op *DestinationHigh = Operand(Arm, 1);
-    RequireType(DestinationHigh, ARM_OP_REG);
 
     AppendLine("%s = MemoryRead32(%s);", DestinationName, BaseName);
     AppendLine("%s = MemoryRead32(%s + 4);", RegisterName(DestinationHigh),
@@ -438,25 +406,13 @@ static int ArmRecompileStore(cs_insn *Instruction) {
 
   int IsDouble = Instruction->id == ARM_INS_STRD;
 
-  RequireCount(Arm, IsDouble ? 3 : 2);
-
   cs_arm_op *Source1 = Operand(Arm, 0);
   cs_arm_op *Source2 = IsDouble ? Operand(Arm, 1) : NULL;
   cs_arm_op *Memory = Operand(Arm, IsDouble ? 2 : 1);
 
-  RequireType(Source1, ARM_OP_REG);
-  RequireType(Memory, ARM_OP_MEM);
-
-  if (IsDouble) {
-    RequireType(Source2, ARM_OP_REG);
-  }
-
   const char *Source1Name = RegisterName(Source1);
   const char *Source2Name = IsDouble ? RegisterName(Source2) : NULL;
   const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
-
-  Require(Source1Name != NULL);
-  Require(BaseName != NULL);
 
   char MemoryName[64];
 
@@ -483,7 +439,6 @@ static int ArmRecompileStore(cs_insn *Instruction) {
     AppendLine("MemoryWrite16(%s, (uint16_t)%s);", MemoryName, Source1Name);
     break;
   case ARM_INS_STRD:
-    Require(Source2Name != NULL);
     AppendLine("MemoryWrite32(%s, %s);", MemoryName, Source1Name);
     AppendLine("MemoryWrite32(%s + 4, %s);", MemoryName, Source2Name);
     break;
@@ -549,21 +504,14 @@ static int ArmRecompileMultipleLoadStore(cs_insn *Instruction) {
 
   int FirstRegister = IsStack ? 0 : 1;
 
-  RequireMinCount(Arm, IsStack ? 1 : 2);
-
   cs_arm_op *Base = IsStack ? NULL : Operand(Arm, 0);
 
   if (!IsStack) {
-    RequireType(Base, ARM_OP_REG);
   }
 
   int RegisterCount = Arm->op_count - FirstRegister;
 
-  Require(RegisterCount > 0);
-
   const char *BaseName = IsStack ? "sp" : RegisterName(Base);
-
-  Require(BaseName != NULL);
 
   int Writeback = IsStack || Arm->writeback;
   int Delta = (Increment ? 1 : -1) * RegisterCount * 4;
@@ -571,9 +519,6 @@ static int ArmRecompileMultipleLoadStore(cs_insn *Instruction) {
   if (Writeback && !IsStack) {
     for (int i = FirstRegister; i < Arm->op_count; i++) {
       cs_arm_op *Register = Operand(Arm, i);
-
-      RequireType(Register, ARM_OP_REG);
-      Require(Register->reg != Base->reg);
     }
   }
 
@@ -586,10 +531,7 @@ static int ArmRecompileMultipleLoadStore(cs_insn *Instruction) {
   for (int i = 0; i < RegisterCount; i++) {
     cs_arm_op *Register = Operand(Arm, FirstRegister + i);
 
-    RequireType(Register, ARM_OP_REG);
-
     const char *RegisterNameValue = RegisterName(Register);
-    Require(RegisterNameValue != NULL);
 
     int Offset;
 
@@ -622,16 +564,10 @@ static int ArmRecompileMultipleLoadStore(cs_insn *Instruction) {
 static int ArmRecompileCompare(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
-  RequireCount(Arm, 2);
-
   cs_arm_op *Operand1 = Operand(Arm, 0);
   cs_arm_op *Operand2 = Operand(Arm, 1);
 
-  RequireType(Operand1, ARM_OP_REG);
-  RequireTypes(Operand2, ARM_OP_REG, ARM_OP_IMM);
-
   const char *Operand1Name = RegisterName(Operand1);
-  Require(Operand1Name != NULL);
 
   char Operand2Name[64];
 
@@ -640,7 +576,7 @@ static int ArmRecompileCompare(cs_insn *Instruction) {
              (uint32_t)Operand2->imm);
   } else {
     const char *Name = RegisterName(Operand2);
-    Require(Name != NULL);
+
     snprintf(Operand2Name, sizeof(Operand2Name), "%s", Name);
   }
 
@@ -683,19 +619,11 @@ static int ArmRecompileCompare(cs_insn *Instruction) {
 static int ArmRecompileBitOperator(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
-  RequireCount(Arm, 2);
-
   cs_arm_op *Destination = Operand(Arm, 0);
   cs_arm_op *Source = Operand(Arm, 1);
 
-  RequireType(Destination, ARM_OP_REG);
-  RequireType(Source, ARM_OP_REG);
-
   const char *DestinationName = RegisterName(Destination);
-  Require(DestinationName != NULL);
-
   const char *SourceName = RegisterName(Source);
-  Require(SourceName != NULL);
 
   switch (Instruction->id) {
   case ARM_INS_CLZ:
@@ -735,29 +663,18 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     break;
   }
 
-  RequireCount(Arm, Count);
-
   cs_arm_op *Destination = Operand(Arm, 0);
   cs_arm_op *Source1 = Operand(Arm, 1);
   cs_arm_op *Source2 = Operand(Arm, 2);
 
-  RequireType(Destination, ARM_OP_REG);
-
-  if (Instruction->id != ARM_INS_MOV && Instruction->id != ARM_INS_MVN) {
-    RequireType(Source1, ARM_OP_REG);
-  } else {
-    RequireTypes(Source1, ARM_OP_REG, ARM_OP_IMM);
-  }
-
   const char *DestinationName = RegisterName(Destination);
-  Require(DestinationName != NULL);
 
   char Source1Name[64];
 
   if ((Instruction->id != ARM_INS_MOV && Instruction->id != ARM_INS_MVN) ||
       IsRegister(Source1)) {
     const char *Name = RegisterName(Source1);
-    Require(Name != NULL);
+
     snprintf(Source1Name, sizeof(Source1Name), "%s", Name);
   }
 
@@ -765,7 +682,7 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 
   if (IsRegister(Source2) && Instruction->id != ARM_INS_MVN) {
     const char *Name = RegisterName(Source2);
-    Require(Name != NULL);
+
     snprintf(Right, sizeof(Right), "%s", Name);
   } else if (IsImmediate(Source2)) {
     snprintf(Right, sizeof(Right), "0x%x", (uint32_t)Source2->imm);
@@ -802,19 +719,15 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     AppendLine("%s%s = %s * %s;", Prefix, DestinationName, Source1Name, Right);
   } else if (Instruction->id == ARM_INS_MLA) {
     cs_arm_op *Accumulator = Operand(Arm, 3);
-    RequireType(Accumulator, ARM_OP_REG);
 
     const char *AccumulatorName = RegisterName(Accumulator);
-    Require(AccumulatorName != NULL);
 
     AppendLine("%s%s = (%s * %s) + %s;", Prefix, DestinationName, Source1Name,
                Right, AccumulatorName);
   } else if (Instruction->id == ARM_INS_MLS) {
     cs_arm_op *Accumulator = Operand(Arm, 3);
-    RequireType(Accumulator, ARM_OP_REG);
 
     const char *AccumulatorName = RegisterName(Accumulator);
-    Require(AccumulatorName != NULL);
 
     AppendLine("%s%s = %s - (%s * %s);", Prefix, DestinationName,
                AccumulatorName, Source1Name, Right);
@@ -827,17 +740,9 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     cs_arm_op *SourceLow = Operand(Arm, 2);
     cs_arm_op *SourceHigh = Operand(Arm, 3);
 
-    RequireType(DestinationHigh, ARM_OP_REG);
-    RequireType(SourceLow, ARM_OP_REG);
-    RequireType(SourceHigh, ARM_OP_REG);
-
     const char *HighName = RegisterName(DestinationHigh);
     const char *LowSourceName = RegisterName(SourceLow);
     const char *HighSourceName = RegisterName(SourceHigh);
-
-    Require(HighName != NULL);
-    Require(LowSourceName != NULL);
-    Require(HighSourceName != NULL);
 
     if (Instruction->id == ARM_INS_UMULL) {
       AppendLine("uint64_t Result = (uint64_t)%s * %s;", LowSourceName,
@@ -951,15 +856,9 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 static int ArmRecompileDspArithmetic(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
-  RequireCount(Arm, 3);
-
   cs_arm_op *Destination = DestinationOperand(Arm);
   cs_arm_op *Source1 = SourceOperand(Arm, 1);
   cs_arm_op *Source2 = SourceOperand(Arm, 2);
-
-  RequireType(Destination, ARM_OP_REG);
-  RequireType(Source1, ARM_OP_REG);
-  RequireType(Source2, ARM_OP_REG);
 
   AppendLine("DspArithmetic(%u, &%s, %s, %s);", Instruction->id,
              RegisterName(Destination), RegisterName(Source1),
@@ -971,13 +870,9 @@ static int ArmRecompileDspArithmetic(cs_insn *Instruction) {
 static int ArmRecompileDspMultiply(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
-  RequireMinCount(Arm, 3);
-
   cs_arm_op *Destination = DestinationOperand(Arm);
-  RequireType(Destination, ARM_OP_REG);
 
   for (int Index = 1; Index < Arm->op_count; Index++) {
-    RequireType(Operand(Arm, Index), ARM_OP_REG);
   }
 
   AppendLine("DspMultiply(%u, &%s, %d, %s, %s, %s);", Instruction->id,
@@ -993,20 +888,14 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
   cs_arm_op *Destination = DestinationOperand(Arm);
-  RequireType(Destination, ARM_OP_REG);
 
   const char *DestinationName = RegisterName(Destination);
 
   switch (Instruction->id) {
   case ARM_INS_PKHBT:
   case ARM_INS_PKHTB: {
-    RequireCount(Arm, 3);
-
     cs_arm_op *Source1 = SourceOperand(Arm, 1);
     cs_arm_op *Source2 = SourceOperand(Arm, 2);
-
-    RequireType(Source1, ARM_OP_REG);
-    RequireType(Source2, ARM_OP_REG);
 
     unsigned Shift = Source2->shift.value;
 
@@ -1028,13 +917,8 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
   }
 
   case ARM_INS_SEL: {
-    RequireCount(Arm, 3);
-
     cs_arm_op *Source1 = SourceOperand(Arm, 1);
     cs_arm_op *Source2 = SourceOperand(Arm, 2);
-
-    RequireType(Source1, ARM_OP_REG);
-    RequireType(Source2, ARM_OP_REG);
 
     AppendLine("%s = "
                "((cpsr.GE & 0x1) ? (%s & 0x000000FFu) : (%s & 0x000000FFu)) | "
@@ -1050,10 +934,7 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
   }
 
   case ARM_INS_REV: {
-    RequireCount(Arm, 2);
-
     cs_arm_op *Source = SourceOperand(Arm, 1);
-    RequireType(Source, ARM_OP_REG);
 
     AppendLine("%s = __builtin_bswap32(%s);", DestinationName,
                RegisterName(Source));
@@ -1062,10 +943,7 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
   }
 
   case ARM_INS_REV16: {
-    RequireCount(Arm, 2);
-
     cs_arm_op *Source = SourceOperand(Arm, 1);
-    RequireType(Source, ARM_OP_REG);
 
     AppendLine("%s = ((%s & 0x00FF00FFu) << 8) | ((%s & 0xFF00FF00u) >> 8);",
                DestinationName, RegisterName(Source), RegisterName(Source));
@@ -1074,10 +952,7 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
   }
 
   case ARM_INS_REVSH: {
-    RequireCount(Arm, 2);
-
     cs_arm_op *Source = SourceOperand(Arm, 1);
-    RequireType(Source, ARM_OP_REG);
 
     AppendLine(
         "%s = (uint32_t)(int32_t)(int16_t)((%s << 8) | ((%s >> 8) & 0xFFu));",
@@ -1092,10 +967,7 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
   case ARM_INS_UXTH:
   case ARM_INS_SXTB16:
   case ARM_INS_UXTB16: {
-    RequireCount(Arm, 2);
-
     cs_arm_op *Source = SourceOperand(Arm, 1);
-    RequireType(Source, ARM_OP_REG);
 
     unsigned Rotate = Source->shift.value;
 
