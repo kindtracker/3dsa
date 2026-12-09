@@ -685,7 +685,11 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
       AppendLine("}");
     }
   } else if (Instruction->id == ARM_INS_MOV) {
-    AppendLine("%s = %s;", DestinationName, Source1Name);
+    if (IsImmediate(Source1)) {
+      AppendLine("%s = 0x%x;", DestinationName, Source1);
+    } else {
+      AppendLine("%s = %s;", DestinationName, Source1Name);
+    }
   } else {
     return Ya3dsFail;
   }
