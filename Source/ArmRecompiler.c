@@ -108,53 +108,53 @@
  *     SMLALxy: Not implemented
  *
  *   DSP / Parallel Arithmetic (ArmRecompileDspArithmetic):
- *     SADD16: Not implemented
- *     SADD8:  Not implemented
- *     SASX:   Not implemented
- *     SSAX:   Not implemented
- *     SSUB16: Not implemented
- *     SSUB8:  Not implemented
- *     UADD16: Not implemented
- *     UADD8:  Not implemented
- *     UASX:   Not implemented
- *     USAX:   Not implemented
- *     USUB16: Not implemented
- *     USUB8:  Not implemented
- *     QADD16: Not implemented
- *     QADD8:  Not implemented
- *     QASX:   Not implemented
- *     QSAX:   Not implemented
- *     QSUB16: Not implemented
- *     QSUB8:  Not implemented
- *     UQADD16: Not implemented
- *     UQADD8:  Not implemented
- *     UQASX:   Not implemented
- *     UQSAX:   Not implemented
- *     UQSUB16: Not implemented
- *     UQSUB8:  Not implemented
- *     SHADD16: Not implemented
- *     SHADD8:  Not implemented
- *     SHASX:   Not implemented
- *     SHSAX:   Not implemented
- *     SHSUB16: Not implemented
- *     SHSUB8:  Not implemented
- *     UHADD16: Not implemented
- *     UHADD8:  Not implemented
- *     UHASX:   Not implemented
- *     UHSAX:   Not implemented
- *     UHSUB16: Not implemented
- *     UHSUB8:  Not implemented
+ *     SADD16: Implemented (Not tested)
+ *     SADD8:  Implemented (Not tested)
+ *     SASX:   Implemented (Not tested)
+ *     SSAX:   Implemented (Not tested)
+ *     SSUB16: Implemented (Not tested)
+ *     SSUB8:  Implemented (Not tested)
+ *     UADD16: Implemented (Not tested)
+ *     UADD8:  Implemented (Not tested)
+ *     UASX:   Implemented (Not tested)
+ *     USAX:   Implemented (Not tested)
+ *     USUB16: Implemented (Not tested)
+ *     USUB8:  Implemented (Not tested)
+ *     QADD16: Implemented (Not tested)
+ *     QADD8:  Implemented (Not tested)
+ *     QASX:   Implemented (Not tested)
+ *     QSAX:   Implemented (Not tested)
+ *     QSUB16: Implemented (Not tested)
+ *     QSUB8:  Implemented (Not tested)
+ *     UQADD16: Implemented (Not tested)
+ *     UQADD8:  Implemented (Not tested)
+ *     UQASX:   Implemented (Not tested)
+ *     UQSAX:   Implemented (Not tested)
+ *     UQSUB16: Implemented (Not tested)
+ *     UQSUB8:  Implemented (Not tested)
+ *     SHADD16: Implemented (Not tested)
+ *     SHADD8:  Implemented (Not tested)
+ *     SHASX:   Implemented (Not tested)
+ *     SHSAX:   Implemented (Not tested)
+ *     SHSUB16: Implemented (Not tested)
+ *     SHSUB8:  Implemented (Not tested)
+ *     UHADD16: Implemented (Not tested)
+ *     UHADD8:  Implemented (Not tested)
+ *     UHASX:   Implemented (Not tested)
+ *     UHSAX:   Implemented (Not tested)
+ *     UHSUB16: Implemented (Not tested)
+ *     UHSUB8:  Implemented (Not tested)
  *
  *   DSP / Media (ArmRecompileDspMedia):
- *     PKHBT: Not implemented
- *     PKHTB: Not implemented
- *     REV:   Not implemented
- *     REV16: Not implemented
- *     REVSH: Not implemented
- *     SEL:   Not implemented
- *     SSAT:  Not implemented
+ *     PKHBT:  Not implemented
+ *     PKHTB:  Not implemented
+ *     REV:    Not implemented
+ *     REV16:  Not implemented
+ *     REVSH:  Not implemented
+ *     SEL:    Not implemented
+ *     SSAT:   Not implemented
  *     SSAT16: Not implemented
- *     USAT:  Not implemented
+ *     USAT:   Not implemented
  *     USAT16: Not implemented
  *     USAD8:  Not implemented
  *     USADA8: Not implemented
