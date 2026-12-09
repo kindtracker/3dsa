@@ -30,8 +30,6 @@
  *     RSC:  Implemented (Not tested)
  *     SBC:  Implemented (Not tested)
  *     SUB:  Implemented (Not tested)
- *
- *   Multiply (ArmRecompileMultiply):
  *     MUL:   Implemented (Not tested)
  *     MLA:   Implemented (Not tested)
  *     UMULL: Implemented (Not tested)
@@ -290,6 +288,62 @@ static int IsOperandType(int Type, ...) {
   return 0;
 }
 
+static const char *GetCondition(cs_arm *Arm) {
+  const char *Condition = NULL;
+
+  switch (Arm->cc) {
+  case ARM_CC_EQ:
+    Condition = "Cpsr.Z == 1";
+    break;
+  case ARM_CC_NE:
+    Condition = "Cpsr.Z == 0";
+    break;
+  case ARM_CC_HS:
+    Condition = "Cpsr.C == 1";
+    break;
+  case ARM_CC_LO:
+    Condition = "Cpsr.C == 0";
+    break;
+  case ARM_CC_MI:
+    Condition = "Cpsr.N == 1";
+    break;
+  case ARM_CC_PL:
+    Condition = "Cpsr.N == 0";
+    break;
+  case ARM_CC_VS:
+    Condition = "Cpsr.V == 1";
+    break;
+  case ARM_CC_VC:
+    Condition = "Cpsr.V == 0";
+    break;
+  case ARM_CC_HI:
+    Condition = "Cpsr.C && !Cpsr.Z";
+    break;
+  case ARM_CC_LS:
+    Condition = "!Cpsr.C || Cpsr.Z";
+    break;
+  case ARM_CC_GE:
+    Condition = "Cpsr.N == Cpsr.V";
+    break;
+  case ARM_CC_LT:
+    Condition = "Cpsr.N != Cpsr.V";
+    break;
+  case ARM_CC_GT:
+    Condition = "!Cpsr.Z && Cpsr.N == Cpsr.V";
+    break;
+  case ARM_CC_LE:
+    Condition = "Cpsr.Z || Cpsr.N != Cpsr.V";
+    break;
+  case ARM_CC_AL:
+  case ARM_CC_INVALID:
+    break;
+  default:
+    return NULL;
+  }
+
+  return Condition;
+}
+
 static int ArmRecompileMove(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
@@ -339,7 +393,8 @@ static int ArmRecompileLoad(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
   int IsDouble = Instruction->id == ARM_INS_LDRD;
-  RequireCount(Arm, IsDouble ? 3 : 2);
+
+  RequireMinCount(Arm, IsDouble ? 3 : 2);
 
   cs_arm_op *Destination = Operand(Arm, 0);
   cs_arm_op *Memory = Operand(Arm, IsDouble ? 2 : 1);
@@ -347,10 +402,20 @@ static int ArmRecompileLoad(cs_insn *Instruction) {
   RequireType(Destination, ARM_OP_REG);
   RequireType(Memory, ARM_OP_MEM);
 
+  if (IsDouble) {
+    RequireType(Operand(Arm, 1), ARM_OP_REG);
+  }
+
   const char *DestinationName = RegisterName(Destination);
   const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
 
   Require(BaseName != NULL);
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition != NULL) {
+    AppendLine("if (%s) {", Condition);
+  }
 
   switch (Instruction->id) {
   case ARM_INS_LDR:
@@ -391,6 +456,14 @@ static int ArmRecompileLoad(cs_insn *Instruction) {
   }
   default:
     return Ya3dsFail;
+  }
+
+  if (Arm->update_flags) {
+    AppendLine("UpdateFlags(%s)", DestinationName);
+  }
+
+  if (Condition != NULL) {
+    AppendLine("}");
   }
 
   return Ya3dsOk;
@@ -454,57 +527,7 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     return Ya3dsFail;
   }
 
-  const char *Condition = NULL;
-
-  switch (Arm->cc) {
-  case ARM_CC_EQ:
-    Condition = "Cpsr.Z == 1";
-    break;
-  case ARM_CC_NE:
-    Condition = "Cpsr.Z == 0";
-    break;
-  case ARM_CC_HS:
-    Condition = "Cpsr.C == 1";
-    break;
-  case ARM_CC_LO:
-    Condition = "Cpsr.C == 0";
-    break;
-  case ARM_CC_MI:
-    Condition = "Cpsr.N == 1";
-    break;
-  case ARM_CC_PL:
-    Condition = "Cpsr.N == 0";
-    break;
-  case ARM_CC_VS:
-    Condition = "Cpsr.V == 1";
-    break;
-  case ARM_CC_VC:
-    Condition = "Cpsr.V == 0";
-    break;
-  case ARM_CC_HI:
-    Condition = "Cpsr.C && !Cpsr.Z";
-    break;
-  case ARM_CC_LS:
-    Condition = "!Cpsr.C || Cpsr.Z";
-    break;
-  case ARM_CC_GE:
-    Condition = "Cpsr.N == Cpsr.V";
-    break;
-  case ARM_CC_LT:
-    Condition = "Cpsr.N != Cpsr.V";
-    break;
-  case ARM_CC_GT:
-    Condition = "!Cpsr.Z && Cpsr.N == Cpsr.V";
-    break;
-  case ARM_CC_LE:
-    Condition = "Cpsr.Z || Cpsr.N != Cpsr.V";
-    break;
-  case ARM_CC_AL:
-  case ARM_CC_INVALID:
-    break;
-  default:
-    return Ya3dsFail;
-  }
+  const char *Condition = GetCondition(Arm);
 
   if (Condition != NULL) {
     AppendLine("if (%s) {", Condition);
