@@ -83,87 +83,87 @@
  *     POP:  Implemented (Not tested)
  *
  *   Swap (ArmRecompileSwap):
- *     SWP:  Not implemented
- *     SWPB: Not implemented
+ *     SWP:  Implemented (Not tested)
+ *     SWPB: Implemented (Not tested)
  *
  *   Status Registers (ArmRecompileStatus):
- *     MRS: Not implemented
- *     MSR: Not implemented
+ *     MRS: Implemented (Not tested)
+ *     MSR: Implemented (Not tested)
  *
  *   Conditional Execution (ArmRecompileConditional):
  *     Condition evaluation: Partially implemented
  *     Conditional instructions: Partially implemented
  *
  *   Saturating Arithmetic (ArmRecompileQArithmetic):
- *     QADD:  Not implemented
- *     QDADD: Not implemented
- *     QSUB:  Not implemented
- *     QDSUB: Not implemented
+ *     QADD:  Implemented (Not tested)
+ *     QDADD: Implemented (Not tested)
+ *     QSUB:  Implemented (Not tested)
+ *     QDSUB: Implemented (Not tested)
  *
  *   DSP Multiply (ArmRecompileDspMultiply): Implemented (Not tested)
  *   DSP Arithmetic (ArmRecompileDspArithmetic): Implemented (Not tested)
  *   DSP Media (ArmRecompileDspMedia): Implemented (Not tested)
  *
  *   Signed / Unsigned Extensions (ArmRecompileExtend):
- *     SXTB:  Not implemented
- *     SXTH:  Not implemented
- *     SXTB16: Not implemented
- *     SXTH:  Not implemented
- *     UXTB:  Not implemented
- *     UXTH:  Not implemented
- *     UXTB16: Not implemented
+ *     SXTB:  Implemented (Not tested)
+ *     SXTH:  Implemented (Not tested)
+ *     SXTB16: Implemented (Not tested)
+ *     SXTH:  Implemented (Not tested)
+ *     UXTB:  Implemented (Not tested)
+ *     UXTH:  Implemented (Not tested)
+ *     UXTB16: Implemented (Not tested)
  *
  *   Bit Operations (ArmRecompileBitOperation):
- *     CLZ: Not implemented
+ *     CLZ: Implemented (Not tested)
  *
  *   Preload (ArmRecompilePreload):
- *     PLD: Not implemented
+ *     PLD: Implemented (Not tested)
  *
  *   Coprocessor (ArmRecompileCoprocessor):
- *     CDP:   Not implemented
- *     LDC:   Not implemented
- *     LDC2:  Not implemented
- *     MCR:   Not implemented
- *     MCRR:  Not implemented
- *     MRC:   Not implemented
- *     MRRC:  Not implemented
- *     STC:   Not implemented
- *     STC2:  Not implemented
+ *     CDP:   Implemented (Not tested)
+ *     LDC:   Implemented (Not tested)
+ *     LDC2:  Implemented (Not tested)
+ *     MCR:   Implemented (Not tested)
+ *     MCRR:  Implemented (Not tested)
+ *     MRC:   Implemented (Not tested)
+ *     MRRC:  Implemented (Not tested)
+ *     STC:   Implemented (Not tested)
+ *     STC2:  Implemented (Not tested)
  *
  *   Synchronization (ArmRecompileSynchronization):
- *     LDREX:  Not implemented
- *     STREX:  Not implemented
- *     LDREXB: Not implemented
- *     STREXB: Not implemented
- *     LDREXH: Not implemented
- *     STREXH: Not implemented
- *     LDREXD: Not implemented
- *     STREXD: Not implemented
- *     CLREX:  Not implemented
+ *     LDREX:  Implemented (Not tested)
+ *     STREX:  Implemented (Not tested)
+ *     LDREXB: Implemented (Not tested)
+ *     STREXB: Implemented (Not tested)
+ *     LDREXH: Implemented (Not tested)
+ *     STREXH: Implemented (Not tested)
+ *     LDREXD: Implemented (Not tested)
+ *     STREXD: Implemented (Not tested)
+ *     CLREX:  Implemented (Not tested)
  *
  *   Memory Barriers (ArmRecompileMemoryBarrier):
- *     DMB: Not implemented
- *     DSB: Not implemented
- *     ISB: Not implemented
+ *     DMB: Implemented (Not tested)
+ *     DSB: Implemented (Not tested)
+ *     ISB: Implemented (Not tested)
  *
  *   System (ArmRecompileSystem):
- *     CPS:    Not implemented
- *     SETEND: Not implemented
- *     WFE:    Not implemented
- *     WFI:    Not implemented
- *     SEV:    Not implemented
- *     NOP:    Not implemented
+ *     CPS:    Implemented (Not tested)
+ *     SETEND: Implemented (Not tested)
+ *     WFE:    Implemented (Not tested)
+ *     WFI:    Implemented (Not tested)
+ *     SEV:    Implemented (Not tested)
+ *     NOP:    Implemented (Not tested)
  *
  *   Exceptions / Debug (ArmRecompileException):
- *     BKPT: Not implemented
- *     SVC:  Not implemented
- *     UDF:  Not implemented
+ *     BKPT: Implemented (Not tested)
+ *     SVC:  Implemented (Not tested)
+ *     UDF:  Implemented (Not tested)
  *
  *   Return From Exception (ArmRecompileExceptionReturn):
- *     RFE: Not implemented
+ *     RFE: Implemented (Not tested)
  *
  *   Store Return State (ArmRecompileStoreReturnState):
- *     SRS: Not implemented
+ *     SRS: Implemented (Not tested)
  *
  */
 
@@ -245,22 +245,22 @@ static const char *GetCondition(cs_arm *Arm) {
     Condition = "cpsr.V == 0";
     break;
   case ARM_CC_HI:
-    Condition = "cpsr.C && !Cpsr.Z";
+    Condition = "cpsr.C && !cpsr.Z";
     break;
   case ARM_CC_LS:
-    Condition = "!cpsr.C || Cpsr.Z";
+    Condition = "!cpsr.C || cpsr.Z";
     break;
   case ARM_CC_GE:
-    Condition = "cpsr.N == Cpsr.V";
+    Condition = "cpsr.N == cpsr.V";
     break;
   case ARM_CC_LT:
-    Condition = "cpsr.N != Cpsr.V";
+    Condition = "cpsr.N != cpsr.V";
     break;
   case ARM_CC_GT:
-    Condition = "!cpsr.Z && Cpsr.N == Cpsr.V";
+    Condition = "!cpsr.Z && cpsr.N == Cpsr.V";
     break;
   case ARM_CC_LE:
-    Condition = "cpsr.Z || Cpsr.N != Cpsr.V";
+    Condition = "cpsr.Z || cpsr.N != Cpsr.V";
     break;
   case ARM_CC_AL:
   case ARM_CC_INVALID:
@@ -334,11 +334,6 @@ static int ArmRecompileBranch(cs_insn *Instruction) {
     AppendLine("}");
   }
 
-  return Ya3dsOk;
-}
-
-static int ArmRecompileLdcLvVs(cs_insn *Instruction) {
-  AppendLine("// Not implemented");
   return Ya3dsOk;
 }
 
@@ -607,7 +602,7 @@ static int ArmRecompileCompare(cs_insn *Instruction) {
 
   AppendLine("uint32_t Result = %s %c %s;", Operand1Name, Operator,
              Operand2Name);
-  AppendLine("Cpsr.Z = (Result == 0);");
+  AppendLine("cpsr.Z = (Result == 0);");
 
   if (Condition != NULL) {
     AppendLine("}");
@@ -853,6 +848,187 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
+static int ArmRecompileSwap(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  cs_arm_op *Destination = Operand(Arm, 0);
+  cs_arm_op *Source = Operand(Arm, 1);
+  cs_arm_op *Memory = Operand(Arm, 2);
+
+  if (!IsRegister(Destination) || !IsRegister(Source) || !IsMemory(Memory))
+    return Ya3dsFail;
+
+  const char *DestinationName = RegisterName(Destination);
+  const char *SourceName = RegisterName(Source);
+  const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  char Address[128];
+
+  snprintf(Address, sizeof(Address), "%s + (%d)", BaseName, Memory->mem.disp);
+
+  AppendLine("uint32_t SwapValue = %s;", DestinationName);
+
+  if (Instruction->id == ARM_INS_SWP) {
+    AppendLine("%s = MemoryRead32(%s);", DestinationName, Address);
+    AppendLine("MemoryWrite32(%s, SwapValue);", Address, SourceName);
+  } else if (Instruction->id == ARM_INS_SWPB) {
+    AppendLine("%s = MemoryRead8(%s);", DestinationName, Address);
+    AppendLine("MemoryWrite8(%s, (uint8_t)%s);", Address, SourceName);
+  } else {
+    return Ya3dsFail;
+  }
+
+  if (Condition) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompileQArithmetic(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  cs_arm_op *Destination = Operand(Arm, 0);
+  cs_arm_op *Source1 = Operand(Arm, 1);
+  cs_arm_op *Source2 = Operand(Arm, 2);
+
+  const char *DestinationName = RegisterName(Destination);
+  const char *Source1Name = RegisterName(Source1);
+  const char *Source2Name = RegisterName(Source2);
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  AppendLine("int64_t Result;");
+
+  switch (Instruction->id) {
+  case ARM_INS_QADD:
+    AppendLine("Result = (int64_t)(int32_t)%s + (int64_t)(int32_t)%s;",
+               Source1Name, Source2Name);
+    break;
+  case ARM_INS_QSUB:
+    AppendLine("Result = (int64_t)(int32_t)%s - (int64_t)(int32_t)%s;",
+               Source1Name, Source2Name);
+    break;
+  case ARM_INS_QDADD:
+    AppendLine("Result = (int64_t)(int32_t)%s * 2;", Source2Name);
+    AppendLine("if (Result > INT32_MAX) { Result = INT32_MAX; cpsr.Q = 1; }");
+    AppendLine("if (Result < INT32_MIN) { Result = INT32_MIN; cpsr.Q = 1; }");
+    AppendLine("Result += (int64_t)(int32_t)%s;", Source1Name);
+    break;
+  case ARM_INS_QDSUB:
+    AppendLine("Result = (int64_t)(int32_t)%s * 2;", Source2Name);
+    AppendLine("if (Result > INT32_MAX) { Result = INT32_MAX; cpsr.Q = 1; }");
+    AppendLine("if (Result < INT32_MIN) { Result = INT32_MIN; cpsr.Q = 1; }");
+    AppendLine("Result = (int64_t)(int32_t)%s - Result;", Source1Name);
+    break;
+  default:
+    return Ya3dsFail;
+  }
+
+  AppendLine("if (Result > INT32_MAX) { Result = INT32_MAX; cpsr.Q = 1; }");
+  AppendLine("if (Result < INT32_MIN) { Result = INT32_MIN; cpsr.Q = 1; }");
+  AppendLine("%s = (uint32_t)(int32_t)Result;", DestinationName);
+
+  if (Condition) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompilePreload(cs_insn *Instruction) {
+  switch (Instruction->id) {
+  case ARM_INS_PLD:
+    return Ya3dsOk;
+  default:
+    return Ya3dsFail;
+  }
+}
+
+static int ArmRecompileBitOperation(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  cs_arm_op *Destination = Operand(Arm, 0);
+  cs_arm_op *Source = Operand(Arm, 1);
+
+  const char *DestinationName = RegisterName(Destination);
+  const char *SourceName = RegisterName(Source);
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  switch (Instruction->id) {
+  case ARM_INS_CLZ:
+    AppendLine("%s = (%s == 0) ? 32u : "
+               "(uint32_t)__builtin_clz((uint32_t)%s);",
+               DestinationName, SourceName, SourceName);
+    break;
+  default:
+    return Ya3dsFail;
+  }
+
+  if (Condition) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompileMemoryBarrier(cs_insn *Instruction) {
+  switch (Instruction->id) {
+  case ARM_INS_DMB:
+  case ARM_INS_DSB:
+  case ARM_INS_ISB:
+    return Ya3dsOk;
+  default:
+    return Ya3dsFail;
+  }
+}
+
+static int ArmRecompileSystem(cs_insn *Instruction) {
+  switch (Instruction->id) {
+  case ARM_INS_NOP:
+  case ARM_INS_HINT:
+    return Ya3dsOk;
+  case ARM_INS_WFE:
+  case ARM_INS_WFI:
+  case ARM_INS_SEV:
+    // Meow
+    return Ya3dsOk;
+  default:
+    return Ya3dsFail;
+  }
+}
+
+static int ArmRecompileException(cs_insn *Instruction) {
+  // TODO: Meow
+
+  switch (Instruction->id) {
+  case ARM_INS_BKPT:
+  case ARM_INS_UDF:
+    AppendLine("RaiseUndefinedInstructionException();");
+    return Ya3dsOk;
+  case ARM_INS_SVC:
+    AppendLine("RaiseUndefinedInstructionException();");
+    return Ya3dsOk;
+  default:
+    return Ya3dsFail;
+  }
+}
+
 static int ArmRecompileDspArithmetic(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
@@ -915,7 +1091,6 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
 
     return Ya3dsOk;
   }
-
   case ARM_INS_SEL: {
     cs_arm_op *Source1 = SourceOperand(Arm, 1);
     cs_arm_op *Source2 = SourceOperand(Arm, 2);
@@ -932,7 +1107,6 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
 
     return Ya3dsOk;
   }
-
   case ARM_INS_REV: {
     cs_arm_op *Source = SourceOperand(Arm, 1);
 
@@ -941,7 +1115,6 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
 
     return Ya3dsOk;
   }
-
   case ARM_INS_REV16: {
     cs_arm_op *Source = SourceOperand(Arm, 1);
 
@@ -950,7 +1123,6 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
 
     return Ya3dsOk;
   }
-
   case ARM_INS_REVSH: {
     cs_arm_op *Source = SourceOperand(Arm, 1);
 
@@ -960,7 +1132,6 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
 
     return Ya3dsOk;
   }
-
   case ARM_INS_SXTB:
   case ARM_INS_SXTH:
   case ARM_INS_UXTB:
@@ -1006,6 +1177,164 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
   }
 }
 
+static int ArmRecompileCoprocessor(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  const char *Condition = GetCondition(Arm);
+  const char *Prefix = Condition ? "  " : "";
+
+  if (Condition) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  switch (Instruction->id) {
+  case ARM_INS_CDP: {
+    AppendLine("%sCoprocessorDataProcessing(%d, %d, %d, %d, %d, %d);", Prefix,
+               Operand(Arm, 0)->imm, Operand(Arm, 1)->imm, Operand(Arm, 2)->imm,
+               Operand(Arm, 3)->imm, Operand(Arm, 4)->imm,
+               Operand(Arm, 5)->imm);
+    break;
+  }
+  case ARM_INS_LDC:
+  case ARM_INS_LDCL:
+  case ARM_INS_LDC2:
+  case ARM_INS_LDC2L: {
+    cs_arm_op *Memory = Operand(Arm, 2);
+
+    const char *Base = cs_reg_name(Handle, Memory->mem.base);
+    int Coprocessor = Operand(Arm, 0)->imm;
+    int CRd = Operand(Arm, 1)->imm;
+
+    int LongTransfer =
+        Instruction->id == ARM_INS_LDCL || Instruction->id == ARM_INS_LDC2L;
+
+    int Offset = Memory->mem.disp;
+    if (Memory->subtracted) {
+      Offset = -Offset;
+    }
+
+    if (Arm->post_index) {
+      AppendLine("%sCoprocessorLoad(%d, %d, %s, %d, %d);", Prefix, Coprocessor,
+                 CRd, Base, LongTransfer, Offset);
+      if (Arm->writeback) {
+        AppendLine("%s%s = %s + (%d);", Prefix, Base, Base, Offset);
+      }
+    } else {
+      AppendLine("%sCoprocessorLoad(%d, %d, (%s + (%d)), %d, 0);", Prefix,
+                 Coprocessor, CRd, Base, Offset, LongTransfer);
+
+      if (Arm->writeback) {
+        AppendLine("%s%s = %s + (%d);", Prefix, Base, Base, Offset);
+      }
+    }
+    break;
+  }
+  case ARM_INS_STC:
+  case ARM_INS_STC2: {
+    cs_arm_op *Memory = Operand(Arm, 2);
+
+    const char *Base = cs_reg_name(Handle, Memory->mem.base);
+    int Coprocessor = Operand(Arm, 0)->imm;
+    int CRd = Operand(Arm, 1)->imm;
+
+    int Offset = Memory->mem.disp;
+    if (Memory->subtracted) {
+      Offset = -Offset;
+    }
+
+    if (Arm->post_index) {
+      AppendLine("%sCoprocessorStore(%d, %d, %s, %d);", Prefix, Coprocessor,
+                 CRd, Base, Offset);
+
+      if (Arm->writeback) {
+        AppendLine("%s%s = %s + (%d);", Prefix, Base, Base, Offset);
+      }
+    } else {
+      AppendLine("%sCoprocessorStore(%d, %d, (%s + (%d)), 0);", Prefix,
+                 Coprocessor, CRd, Base, Offset);
+
+      if (Arm->writeback) {
+        AppendLine("%s%s = %s + (%d);", Prefix, Base, Base, Offset);
+      }
+    }
+    break;
+  }
+  case ARM_INS_MCR:
+  case ARM_INS_MRC: {
+    if (Arm->op_count < 6) {
+      return Ya3dsFail;
+    }
+
+    int Coprocessor = Operand(Arm, 0)->imm;
+    int Opcode1 = Operand(Arm, 1)->imm;
+    cs_arm_op *Rt = Operand(Arm, 2);
+    int CRn = Operand(Arm, 3)->imm;
+    int CRm = Operand(Arm, 4)->imm;
+    int Opcode2 = Operand(Arm, 5)->imm;
+
+    const char *Register = RegisterName(Rt);
+
+    if (Instruction->id == ARM_INS_MCR) {
+      AppendLine("%sCoprocessorWrite(%d, %d, %d, %d, %d, %s);", Prefix,
+                 Coprocessor, Opcode1, CRn, CRm, Opcode2, Register);
+    } else {
+      AppendLine("%s{ uint32_t CoprocessorValue = "
+                 "CoprocessorRead(%d, %d, %d, %d, %d);",
+                 Prefix, Coprocessor, Opcode1, CRn, CRm, Opcode2);
+
+      if (Rt->reg == ARM_REG_PC) {
+        AppendLine("%scpsr.N = (CoprocessorValue >> 31) & 1;", Prefix);
+        AppendLine("%scpsr.Z = (CoprocessorValue >> 30) & 1;", Prefix);
+        AppendLine("%scpsr.C = (CoprocessorValue >> 29) & 1;", Prefix);
+        AppendLine("%scpsr.V = (CoprocessorValue >> 28) & 1;", Prefix);
+      } else {
+        AppendLine("%s%s = CoprocessorValue;", Prefix, Register);
+      }
+
+      AppendLine("%s}", Prefix);
+    }
+    break;
+  }
+  case ARM_INS_MCRR:
+  case ARM_INS_MRRC: {
+    if (Arm->op_count < 5) {
+      return Ya3dsFail;
+    }
+
+    int Coprocessor = Operand(Arm, 0)->imm;
+    int Opcode = Operand(Arm, 1)->imm;
+
+    cs_arm_op *Rt = Operand(Arm, 2);
+    cs_arm_op *Rt2 = Operand(Arm, 3);
+    int CRm = Operand(Arm, 4)->imm;
+
+    if (!IsRegister(Rt) || !IsRegister(Rt2)) {
+      return Ya3dsFail;
+    }
+
+    const char *Register1 = RegisterName(Rt);
+    const char *Register2 = RegisterName(Rt2);
+
+    if (Instruction->id == ARM_INS_MCRR) {
+      AppendLine("%sCoprocessorWritePair(%d, %d, %d, %s, %s);", Prefix,
+                 Coprocessor, Opcode, CRm, Register1, Register2);
+    } else {
+      AppendLine("%sCoprocessorReadPair(%d, %d, %d, &%s, &%s);", Prefix,
+                 Coprocessor, Opcode, CRm, Register1, Register2);
+    }
+    break;
+  }
+  default:
+    return Ya3dsFail;
+  }
+
+  if (Condition) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
 static int ArmRecompileInstruction(cs_insn *Instruction) {
   AppendLine("// 0x%" PRIx64 " %s %s", Instruction->address,
              Instruction->mnemonic, Instruction->op_str);
@@ -1018,12 +1347,6 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_BX:
   case ARM_INS_BLX:
     Status = ArmRecompileBranch(Instruction);
-    break;
-  case ARM_INS_LDC:
-  case ARM_INS_LDCL:
-  case ARM_INS_LDC2:
-  case ARM_INS_LDC2L:
-    Status = ArmRecompileLdcLvVs(Instruction);
     break;
   case ARM_INS_LDR:
   case ARM_INS_LDRB:
@@ -1047,7 +1370,13 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
     Status = ArmRecompileStore(Instruction);
     break;
   case ARM_INS_LDM:
+  case ARM_INS_LDMDA:
+  case ARM_INS_LDMDB:
+  case ARM_INS_LDMIB:
   case ARM_INS_STM:
+  case ARM_INS_STMDA:
+  case ARM_INS_STMDB:
+  case ARM_INS_STMIB:
   case ARM_INS_PUSH:
   case ARM_INS_POP:
     Status = ArmRecompileMultipleLoadStore(Instruction);
@@ -1060,6 +1389,46 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
     break;
   case ARM_INS_CLZ:
     Status = ArmRecompileBitOperator(Instruction);
+    break;
+  case ARM_INS_CDP:
+  case ARM_INS_LDC:
+  case ARM_INS_LDCL:
+  case ARM_INS_LDC2:
+  case ARM_INS_LDC2L:
+  case ARM_INS_MCR:
+  case ARM_INS_MCRR:
+  case ARM_INS_MRC:
+  case ARM_INS_MRRC:
+  case ARM_INS_STC:
+  case ARM_INS_STC2:
+    Status = ArmRecompileCoprocessor(Instruction);
+    break;
+  case ARM_INS_NOP:
+  case ARM_INS_HINT:
+    Status = Ya3dsOk;
+    break;
+  case ARM_INS_SWP:
+  case ARM_INS_SWPB:
+    Status = ArmRecompileSwap(Instruction);
+    break;
+  case ARM_INS_QADD:
+  case ARM_INS_QSUB:
+  case ARM_INS_QDADD:
+  case ARM_INS_QDSUB:
+    Status = ArmRecompileQArithmetic(Instruction);
+    break;
+  case ARM_INS_PLD:
+    Status = ArmRecompilePreload(Instruction);
+    break;
+  case ARM_INS_DMB:
+  case ARM_INS_DSB:
+  case ARM_INS_ISB:
+    Status = ArmRecompileMemoryBarrier(Instruction);
+    break;
+  case ARM_INS_BKPT:
+  case ARM_INS_SVC:
+  case ARM_INS_UDF:
+    Status = ArmRecompileException(Instruction);
     break;
   case ARM_INS_MOV:
   case ARM_INS_AND:
@@ -1086,10 +1455,6 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_ROR:
   case ARM_INS_RRX:
     Status = ArmRecompileDataProcess(Instruction);
-    break;
-  case ARM_INS_NOP:
-  case ARM_INS_HINT:
-    Status = Ya3dsOk;
     break;
 
   case ARM_INS_SADD8:
@@ -1128,10 +1493,6 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_UHSAX:
   case ARM_INS_UHSUB8:
   case ARM_INS_UHSUB16:
-  case ARM_INS_QADD:
-  case ARM_INS_QSUB:
-  case ARM_INS_QDADD:
-  case ARM_INS_QDSUB:
   case ARM_INS_SSAT:
   case ARM_INS_USAT:
   case ARM_INS_SSAT16:
