@@ -483,6 +483,7 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
   case ARM_INS_SMLAL:
     Count = 4;
     break;
+  case ARM_INS_MVN:
   case ARM_INS_MOV:
     Count = 2;
     break;
@@ -496,7 +497,7 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 
   RequireType(Destination, ARM_OP_REG);
 
-  if (Instruction->id != ARM_INS_MOV) {
+  if (Instruction->id != ARM_INS_MOV && Instruction->id != ARM_INS_MVN) {
     RequireType(Source1, ARM_OP_REG);
   } else {
     RequireTypes(Source1, ARM_OP_REG, ARM_OP_IMM);
@@ -507,7 +508,7 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 
   char Source1Name[64];
 
-  if (Instruction->id != ARM_INS_MOV) {
+  if (Instruction->id != ARM_INS_MOV && Instruction->id != ARM_INS_MVN) {
     const char *Name = RegisterName(Source1);
     Require(Name != NULL);
     snprintf(Source1Name, sizeof(Source1Name), "%s", Name);
@@ -515,7 +516,7 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 
   char Right[64];
 
-  if (IsRegister(Source2)) {
+  if (IsRegister(Source2) && !Instruction->id != ARM_INS_MVN) {
     const char *Name = RegisterName(Source2);
     Require(Name != NULL);
     snprintf(Right, sizeof(Right), "%s", Name);
@@ -629,7 +630,7 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     }
   } else if (Instruction->id == ARM_INS_MOV) {
     if (IsImmediate(Source1)) {
-      AppendLine("%s = 0x%x;", DestinationName, Source1);
+      AppendLine("%s = 0x%x;", DestinationName, (uint32_t)Source1->imm);
     } else {
       AppendLine("%s = %s;", DestinationName, Source1Name);
     }
@@ -662,6 +663,12 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 
     AppendLine("%s = %s %c %c%s;", DestinationName, Source1Name, Operator,
                IsBitClear ? '~' : ' ', Right);
+  } else if (Instruction->id == ARM_INS_MVN) {
+    if (IsImmediate(Source1)) {
+      AppendLine("%s = ~0x%x;", DestinationName, (uint32_t)Source1->imm);
+    } else {
+      AppendLine("%s = ~%s;", DestinationName, Source1Name);
+    }
   } else {
     return Ya3dsFail;
   }
@@ -681,7 +688,7 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   AppendLine("// 0x%" PRIx64 " %s %s", Instruction->address,
              Instruction->mnemonic, Instruction->op_str);
 
-  int Status = Ya3dsOk;
+  int Status = Ya3dsFail;
 
   switch (Instruction->id) {
   case ARM_INS_B:
@@ -724,6 +731,11 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_UMLAL:
   case ARM_INS_SMLAL:
     Status = ArmRecompileDataProcess(Instruction);
+    break;
+  default:
+    LogError("Unsupported instruction: %s %s", Instruction->mnemonic,
+             Instruction->op_str);
+    Status = Ya3dsFail;
     break;
   }
 
