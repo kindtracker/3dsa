@@ -335,86 +335,6 @@ static int ArmRecompileLdcLvVs(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
-static int ArmRecompileBitwise(cs_insn *Instruction) {
-  cs_arm *Arm = &Instruction->detail->arm;
-
-  Require(Arm->cc == ARM_CC_EQ);
-
-  if (Instruction->id == ARM_INS_MVN) {
-    RequireCount(Arm, 2);
-
-    cs_arm_op *Destination = DestinationOperand(Arm);
-    cs_arm_op *Source = SourceOperand(Arm, 1);
-
-    RequireType(Destination, ARM_OP_REG);
-    RequireTypes(Source, ARM_OP_REG, ARM_OP_IMM, -1);
-
-    AppendLine("if (Cpsr.Z == 1) {");
-
-    if (IsRegister(Source)) {
-      AppendLine("  %s = ~%s;", RegisterName(Destination),
-                 RegisterName(Source));
-    } else {
-      AppendLine("  %s = ~0x%x;", RegisterName(Destination),
-                 (uint32_t)Source->imm);
-    }
-
-    AppendLine("}");
-    return Ya3dsOk;
-  }
-
-  RequireCount(Arm, 3);
-
-  cs_arm_op *Destination = DestinationOperand(Arm);
-  cs_arm_op *Left = SourceOperand(Arm, 1);
-  cs_arm_op *Right = SourceOperand(Arm, 2);
-
-  RequireType(Destination, ARM_OP_REG);
-  RequireType(Left, ARM_OP_REG);
-  RequireTypes(Right, ARM_OP_REG, ARM_OP_IMM, -1);
-
-  const char *Operator = NULL;
-  int IsBitClear = 0;
-
-  switch (Instruction->id) {
-  case ARM_INS_AND:
-    Operator = "&";
-    break;
-
-  case ARM_INS_ORR:
-    Operator = "|";
-    break;
-
-  case ARM_INS_EOR:
-    Operator = "^";
-    break;
-
-  case ARM_INS_BIC:
-    Operator = "&";
-    IsBitClear = 1;
-    break;
-
-  default:
-    return Ya3dsFail;
-  }
-
-  AppendLine("if (Cpsr.Z == 1) {");
-
-  if (IsRegister(Right)) {
-    AppendLine("  %s = %s %s %s%s;", RegisterName(Destination),
-               RegisterName(Left), Operator, IsBitClear ? "~" : "",
-               RegisterName(Right));
-  } else {
-    AppendLine("  %s = %s %s %s0x%x;", RegisterName(Destination),
-               RegisterName(Left), Operator, IsBitClear ? "~" : "",
-               (uint32_t)Right->imm);
-  }
-
-  AppendLine("}");
-
-  return Ya3dsOk;
-}
-
 static int ArmRecompileLoad(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
@@ -690,8 +610,41 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     } else {
       AppendLine("%s = %s;", DestinationName, Source1Name);
     }
+  } else if (Instruction->id == ARM_INS_AND || Instruction->id == ARM_INS_ORR ||
+             Instruction->id == ARM_INS_EOR || Instruction->id == ARM_INS_BIC) {
+    char Operator;
+    bool IsBitClear = false;
+
+    switch (Instruction->id) {
+    case ARM_INS_AND:
+      Operator = '&';
+      break;
+
+    case ARM_INS_ORR:
+      Operator = '|';
+      break;
+
+    case ARM_INS_EOR:
+      Operator = '^';
+      break;
+
+    case ARM_INS_BIC:
+      Operator = '&';
+      IsBitClear = 1;
+      break;
+
+    default:
+      return Ya3dsFail;
+    }
+
+    AppendLine("%s = %s %c %c%s;", DestinationName, Source1Name, Operator,
+               IsBitClear ? '~' : ' ', Right);
   } else {
     return Ya3dsFail;
+  }
+
+  if (Arm->update_flags) {
+    AppendLine("UpdateFlags(%s)", DestinationName);
   }
 
   if (Condition != NULL) {
@@ -717,13 +670,6 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_LDC2L:
     Status = ArmRecompileLdcLvVs(Instruction);
     break;
-  case ARM_INS_AND:
-  case ARM_INS_EOR:
-  case ARM_INS_ORR:
-  case ARM_INS_BIC:
-  case ARM_INS_MVN:
-    Status = ArmRecompileBitwise(Instruction);
-    break;
   case ARM_INS_LDR:
   case ARM_INS_LDRB:
   case ARM_INS_LDRBT:
@@ -736,6 +682,11 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
     Status = ArmRecompileLoad(Instruction);
     break;
   case ARM_INS_MOV:
+  case ARM_INS_AND:
+  case ARM_INS_EOR:
+  case ARM_INS_ORR:
+  case ARM_INS_BIC:
+  case ARM_INS_MVN:
   case ARM_INS_ADD:
   case ARM_INS_ADC:
   case ARM_INS_SUB:
