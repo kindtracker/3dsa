@@ -37,6 +37,11 @@
  *     UMLAL: Implemented (Not tested)
  *     SMULL: Implemented (Not tested)
  *     SMLAL: Implemented (Not tested)
+ *     LSL: Implemented (Not tested)
+ *     LSR: Implemented (Not tested)
+ *     ASR: Implemented (Not tested)
+ *     ROR: Implemented (Not tested)
+ *     RRX: Implemented (Not tested)
  *
  *   Comparisons (ArmRecompileCompare):
  *     CMP: Implemented (Not tested)
@@ -80,13 +85,6 @@
  *   Swap (ArmRecompileSwap):
  *     SWP:  Not implemented
  *     SWPB: Not implemented
- *
- *   Shift (ArmRecompileShift):
- *     LSL: Not implemented
- *     LSR: Not implemented
- *     ASR: Not implemented
- *     ROR: Not implemented
- *     RRX: Not implemented
  *
  *   Status Registers (ArmRecompileStatus):
  *     MRS: Not implemented
@@ -783,6 +781,13 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
   case ARM_INS_MOV:
     Count = 2;
     break;
+  case ARM_INS_LSL:
+  case ARM_INS_LSR:
+  case ARM_INS_ASR:
+  case ARM_INS_ROR:
+  case ARM_INS_RRX:
+    Count = Arm->op_count;
+    break;
   }
 
   RequireCount(Arm, Count);
@@ -931,20 +936,16 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     case ARM_INS_AND:
       Operator = '&';
       break;
-
     case ARM_INS_ORR:
       Operator = '|';
       break;
-
     case ARM_INS_EOR:
       Operator = '^';
       break;
-
     case ARM_INS_BIC:
       Operator = '&';
       IsBitClear = 1;
       break;
-
     default:
       return Ya3dsFail;
     }
@@ -956,6 +957,36 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
       AppendLine("%s = ~0x%x;", DestinationName, (uint32_t)Source1->imm);
     } else {
       AppendLine("%s = ~%s;", DestinationName, Source1Name);
+    }
+  } else if (Instruction->id == ARM_INS_LSL || Instruction->id == ARM_INS_LSR ||
+             Instruction->id == ARM_INS_ASR || Instruction->id == ARM_INS_ROR ||
+             Instruction->id == ARM_INS_RRX) {
+    uint32_t Shift = Count == 2 ? Source1->shift.value : Source2->reg;
+
+    switch (Instruction->id) {
+    case ARM_INS_LSL:
+      AppendLine("%s = (uint32_t)%s << %u;", DestinationName, Source1Name,
+                 Shift);
+      break;
+    case ARM_INS_LSR:
+      AppendLine("%s = (uint32_t)%s >> %u;", DestinationName, Source1Name,
+                 Shift);
+      break;
+    case ARM_INS_ASR:
+      AppendLine("%s = (uint32_t)((int32_t)%s >> %u);", DestinationName,
+                 Source1Name, Shift);
+      break;
+    case ARM_INS_ROR:
+      AppendLine("%s = ((uint32_t)%s >> %u) | "
+                 "((uint32_t)%s << (32 - %u));",
+                 DestinationName, Source1Name, Shift, Source1Name, Shift);
+      break;
+    case ARM_INS_RRX:
+      AppendLine("%s = ((uint32_t)cpsr.C << 31) | ((uint32_t)%s >> 1);",
+                 DestinationName, Source1Name);
+      break;
+    default:
+      return Ya3dsFail;
     }
   } else {
     return Ya3dsFail;
@@ -1046,6 +1077,11 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_SMULL:
   case ARM_INS_UMLAL:
   case ARM_INS_SMLAL:
+  case ARM_INS_LSL:
+  case ARM_INS_LSR:
+  case ARM_INS_ASR:
+  case ARM_INS_ROR:
+  case ARM_INS_RRX:
     Status = ArmRecompileDataProcess(Instruction);
     break;
   case ARM_INS_NOP:
