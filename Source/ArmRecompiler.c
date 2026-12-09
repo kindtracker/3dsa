@@ -720,9 +720,19 @@ static int ArmRecompileCompare(cs_insn *Instruction) {
     return Ya3dsFail;
   }
 
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition != NULL) {
+    AppendLine("if (%s) {", Condition);
+  }
+
   AppendLine("uint32_t Result = %s %c %s;", Operand1Name, Operator,
              Operand2Name);
   AppendLine("Cpsr.Z = (Result == 0);");
+
+  if (Condition != NULL) {
+    AppendLine("}");
+  }
 
   return Ya3dsOk;
 }
