@@ -5,7 +5,7 @@
 #include <string.h>
 
 #define Ya3dsOk 1
-#define Ya3dsFail 0
+#define Ya3dsFail -1
 
 #define Malloc(Size)                                                           \
   ({                                                                           \
