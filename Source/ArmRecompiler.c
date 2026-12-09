@@ -72,10 +72,10 @@
  *     STRT:  Implemented
  *
  *   Multiple Load/Store (ArmRecompileMultipleLoadStore):
- *     LDM: Not implemented
- *     STM: Not implemented
- *     PUSH: Not implemented
- *     POP:  Not implemented
+ *     LDM: Implemented
+ *     STM: Implemented
+ *     PUSH: Implemented
+ *     POP:  Implemented
  *
  *   Swap (ArmRecompileSwap):
  *     SWP:  Not implemented
@@ -555,6 +555,128 @@ static int ArmRecompileStore(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
+static int ArmRecompileMultipleLoadStore(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  int IsLoad = 0;
+  int IsPush = Instruction->id == ARM_INS_PUSH;
+  int IsPop = Instruction->id == ARM_INS_POP;
+  int IsStack = IsPush || IsPop;
+
+  int Increment = 1;
+  int Before = 0;
+
+  switch (Instruction->id) {
+  case ARM_INS_LDM:
+  case ARM_INS_STM:
+    Increment = 1;
+    Before = 0;
+    IsLoad = Instruction->id == ARM_INS_LDM;
+    break;
+  case ARM_INS_LDMIB:
+  case ARM_INS_STMIB:
+    Increment = 1;
+    Before = 1;
+    IsLoad = Instruction->id == ARM_INS_LDMIB;
+    break;
+  case ARM_INS_LDMDA:
+  case ARM_INS_STMDA:
+    Increment = 0;
+    Before = 0;
+    IsLoad = Instruction->id == ARM_INS_LDMDA;
+    break;
+  case ARM_INS_LDMDB:
+  case ARM_INS_STMDB:
+    Increment = 0;
+    Before = 1;
+    IsLoad = Instruction->id == ARM_INS_LDMDB;
+    break;
+  case ARM_INS_PUSH:
+    Increment = 0;
+    Before = 1;
+    break;
+  case ARM_INS_POP:
+    Increment = 1;
+    Before = 0;
+    IsLoad = 1;
+    break;
+
+  default:
+    return Ya3dsFail;
+  }
+
+  int FirstRegister = IsStack ? 0 : 1;
+
+  RequireMinCount(Arm, IsStack ? 1 : 2);
+
+  cs_arm_op *Base = IsStack ? NULL : Operand(Arm, 0);
+
+  if (!IsStack) {
+    RequireType(Base, ARM_OP_REG);
+  }
+
+  int RegisterCount = Arm->op_count - FirstRegister;
+
+  Require(RegisterCount > 0);
+
+  const char *BaseName = IsStack ? "sp" : RegisterName(Base);
+
+  Require(BaseName != NULL);
+
+  int Writeback = IsStack || Arm->writeback;
+  int Delta = (Increment ? 1 : -1) * RegisterCount * 4;
+
+  if (Writeback && !IsStack) {
+    for (int i = FirstRegister; i < Arm->op_count; i++) {
+      cs_arm_op *Register = Operand(Arm, i);
+
+      RequireType(Register, ARM_OP_REG);
+      Require(Register->reg != Base->reg);
+    }
+  }
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition != NULL) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  for (int i = 0; i < RegisterCount; i++) {
+    cs_arm_op *Register = Operand(Arm, FirstRegister + i);
+
+    RequireType(Register, ARM_OP_REG);
+
+    const char *RegisterNameValue = RegisterName(Register);
+    Require(RegisterNameValue != NULL);
+
+    int Offset;
+
+    if (Increment) {
+      Offset = (Before ? 4 : 0) + i * 4;
+    } else {
+      Offset = -(RegisterCount * 4) + (Before ? 0 : 4) + i * 4;
+    }
+
+    if (IsLoad) {
+      AppendLine("%s = MemoryRead32(%s + (%d));", RegisterNameValue, BaseName,
+                 Offset);
+    } else {
+      AppendLine("MemoryWrite32(%s + (%d), %s);", BaseName, Offset,
+                 RegisterNameValue);
+    }
+  }
+
+  if (Writeback) {
+    AppendLine("%s = %s + (%d);", BaseName, BaseName, Delta);
+  }
+
+  if (Condition != NULL) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
 static int ArmRecompileDataProcess(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
@@ -594,7 +716,8 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 
   char Source1Name[64];
 
-  if (Instruction->id != ARM_INS_MOV && Instruction->id != ARM_INS_MVN) {
+  if ((Instruction->id != ARM_INS_MOV && Instruction->id != ARM_INS_MVN) ||
+      IsRegister(Source1)) {
     const char *Name = RegisterName(Source1);
     Require(Name != NULL);
     snprintf(Source1Name, sizeof(Source1Name), "%s", Name);
@@ -809,6 +932,13 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_STRT:
     Status = ArmRecompileStore(Instruction);
     break;
+  case ARM_INS_LDM:
+  case ARM_INS_STM:
+  case ARM_INS_PUSH:
+  case ARM_INS_POP:
+    Status = ArmRecompileMultipleLoadStore(Instruction);
+    break;
+
   case ARM_INS_MOV:
   case ARM_INS_AND:
   case ARM_INS_EOR:
