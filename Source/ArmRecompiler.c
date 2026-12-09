@@ -46,9 +46,9 @@
  *
  *   Branching (ArmRecompileBranch):
  *     B:   Implemented (Not tested)
- *     BL:  implemented (Not tested)
- *     BX:  implemented (Not tested)
- *     BLX: implemented (Not tested)
+ *     BL:  Implemented (Not tested)
+ *     BX:  Implemented (Not tested)
+ *     BLX: Implemented (Not tested)
  *
  *   Load (ArmRecompileLoad):
  *     LDR:   Implemented (Not tested)
@@ -170,7 +170,7 @@
  *     UXTH:  Not implemented
  *     UXTB16: Not implemented
  *
- *   Bit Operations (ArmRecompileBitOperations):
+ *   Bit Operations (ArmRecompileBitOperation):
  *     CLZ: Not implemented
  *
  *   Preload (ArmRecompilePreload):
@@ -737,6 +737,34 @@ static int ArmRecompileCompare(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
+static int ArmRecompileBitOperator(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  RequireCount(Arm, 2);
+
+  cs_arm_op *Destination = Operand(Arm, 0);
+  cs_arm_op *Source = Operand(Arm, 1);
+
+  RequireType(Destination, ARM_OP_REG);
+  RequireType(Source, ARM_OP_REG);
+
+  const char *DestinationName = RegisterName(Destination);
+  Require(DestinationName != NULL);
+
+  const char *SourceName = RegisterName(Source);
+  Require(SourceName != NULL);
+
+  switch (Instruction->id) {
+  case ARM_INS_CLZ:
+    AppendLine("%s = CountLeadingZeros(%s);", DestinationName, SourceName);
+    break;
+  default:
+    return Ya3dsFail;
+  }
+
+  return Ya3dsOk;
+}
+
 static int ArmRecompileDataProcess(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
@@ -996,6 +1024,9 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_TEQ:
     Status = ArmRecompileCompare(Instruction);
     break;
+  case ARM_INS_CLZ:
+    Status = ArmRecompileBitOperator(Instruction);
+    break;
   case ARM_INS_MOV:
   case ARM_INS_AND:
   case ARM_INS_EOR:
@@ -1016,6 +1047,10 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_UMLAL:
   case ARM_INS_SMLAL:
     Status = ArmRecompileDataProcess(Instruction);
+    break;
+  case ARM_INS_NOP:
+  case ARM_INS_HINT:
+    Status = Ya3dsOk;
     break;
   default:
     LogError("Unsupported instruction: %s %s", Instruction->mnemonic,
