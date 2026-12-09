@@ -59,17 +59,17 @@
  *     LDRSB: Implemented (Not tested)
  *     LDRSBT: Implemented (Not tested)
  *     LDRSH: Implemented (Not tested)
- *     LDRSHT: Not implemented
+ *     LDRSHT: Implemented (Not tested)
  *     LDRT:  Implemented (Not tested)
  *
  *   Store (ArmRecompileStore):
- *     STR:   Not implemented
- *     STRB:  Not implemented
- *     STRBT: Not implemented
- *     STRD:  Not implemented
- *     STRH:  Not implemented
- *     STRHT: Not implemented
- *     STRT:  Not implemented
+ *     STR:   Implemented
+ *     STRB:  Implemented
+ *     STRBT: Implemented
+ *     STRD:  Implemented
+ *     STRH:  Implemented
+ *     STRHT: Implemented
+ *     STRT:  Implemented
  *
  *   Multiple Load/Store (ArmRecompileMultipleLoadStore):
  *     LDM: Not implemented
@@ -452,29 +452,24 @@ static int ArmRecompileLoad(cs_insn *Instruction) {
   case ARM_INS_LDRT:
     AppendLine("%s = MemoryRead32(%s);", DestinationName, BaseName);
     break;
-
   case ARM_INS_LDRB:
   case ARM_INS_LDRBT:
     AppendLine("%s = MemoryRead8(%s);", DestinationName, BaseName);
     break;
-
   case ARM_INS_LDRH:
   case ARM_INS_LDRHT:
     AppendLine("%s = MemoryRead16(%s);", DestinationName, BaseName);
     break;
-
   case ARM_INS_LDRSB:
   case ARM_INS_LDRSBT:
     AppendLine("%s = (int32_t)(int8_t)MemoryRead8(%s);", DestinationName,
                BaseName);
     break;
-
   case ARM_INS_LDRSH:
   case ARM_INS_LDRSHT:
     AppendLine("%s = (int32_t)(int16_t)MemoryRead16(%s);", DestinationName,
                BaseName);
     break;
-
   case ARM_INS_LDRD: {
     cs_arm_op *DestinationHigh = Operand(Arm, 1);
     RequireType(DestinationHigh, ARM_OP_REG);
@@ -488,8 +483,69 @@ static int ArmRecompileLoad(cs_insn *Instruction) {
     return Ya3dsFail;
   }
 
-  if (Arm->update_flags) {
-    AppendLine("UpdateFlags(%s)", DestinationName);
+  if (Condition != NULL) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompileStore(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  int IsDouble = Instruction->id == ARM_INS_STRD;
+
+  RequireCount(Arm, IsDouble ? 3 : 2);
+
+  cs_arm_op *Source1 = Operand(Arm, 0);
+  cs_arm_op *Source2 = IsDouble ? Operand(Arm, 1) : NULL;
+  cs_arm_op *Memory = Operand(Arm, IsDouble ? 2 : 1);
+
+  RequireType(Source1, ARM_OP_REG);
+  RequireType(Memory, ARM_OP_MEM);
+
+  if (IsDouble) {
+    RequireType(Source2, ARM_OP_REG);
+  }
+
+  const char *Source1Name = RegisterName(Source1);
+  const char *Source2Name = IsDouble ? RegisterName(Source2) : NULL;
+  const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
+
+  Require(Source1Name != NULL);
+  Require(BaseName != NULL);
+
+  char MemoryName[64];
+
+  snprintf(MemoryName, sizeof(MemoryName), "%s + (%d)", BaseName,
+           Memory->mem.disp);
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition != NULL) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  switch (Instruction->id) {
+  case ARM_INS_STR:
+  case ARM_INS_STRT:
+    AppendLine("MemoryWrite32(%s, %s);", MemoryName, Source1Name);
+    break;
+  case ARM_INS_STRB:
+  case ARM_INS_STRBT:
+    AppendLine("MemoryWrite8(%s, (uint8_t)%s);", MemoryName, Source1Name);
+    break;
+  case ARM_INS_STRH:
+  case ARM_INS_STRHT:
+    AppendLine("MemoryWrite16(%s, (uint16_t)%s);", MemoryName, Source1Name);
+    break;
+  case ARM_INS_STRD:
+    Require(Source2Name != NULL);
+    AppendLine("MemoryWrite32(%s, %s);", MemoryName, Source1Name);
+    AppendLine("MemoryWrite32(%s + 4, %s);", MemoryName, Source2Name);
+    break;
+  default:
+    return Ya3dsFail;
   }
 
   if (Condition != NULL) {
@@ -741,7 +797,17 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_LDRSBT:
   case ARM_INS_LDRSH:
   case ARM_INS_LDRT:
+  case ARM_INS_LDRSHT:
     Status = ArmRecompileLoad(Instruction);
+    break;
+  case ARM_INS_STR:
+  case ARM_INS_STRB:
+  case ARM_INS_STRBT:
+  case ARM_INS_STRD:
+  case ARM_INS_STRH:
+  case ARM_INS_STRHT:
+  case ARM_INS_STRT:
+    Status = ArmRecompileStore(Instruction);
     break;
   case ARM_INS_MOV:
   case ARM_INS_AND:
