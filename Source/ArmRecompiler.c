@@ -100,64 +100,9 @@
  *     QSUB:  Not implemented
  *     QDSUB: Not implemented
  *
- *   DSP Multiply (ArmRecompileDspMultiply):
- *     SMLAxy:  Not implemented
- *     SMLAWy:  Not implemented
- *     SMULxy:  Not implemented
- *     SMULWy:  Not implemented
- *     SMLALxy: Not implemented
- *
- *   DSP / Parallel Arithmetic (ArmRecompileDspArithmetic):
- *     SADD16: Implemented (Not tested)
- *     SADD8:  Implemented (Not tested)
- *     SASX:   Implemented (Not tested)
- *     SSAX:   Implemented (Not tested)
- *     SSUB16: Implemented (Not tested)
- *     SSUB8:  Implemented (Not tested)
- *     UADD16: Implemented (Not tested)
- *     UADD8:  Implemented (Not tested)
- *     UASX:   Implemented (Not tested)
- *     USAX:   Implemented (Not tested)
- *     USUB16: Implemented (Not tested)
- *     USUB8:  Implemented (Not tested)
- *     QADD16: Implemented (Not tested)
- *     QADD8:  Implemented (Not tested)
- *     QASX:   Implemented (Not tested)
- *     QSAX:   Implemented (Not tested)
- *     QSUB16: Implemented (Not tested)
- *     QSUB8:  Implemented (Not tested)
- *     UQADD16: Implemented (Not tested)
- *     UQADD8:  Implemented (Not tested)
- *     UQASX:   Implemented (Not tested)
- *     UQSAX:   Implemented (Not tested)
- *     UQSUB16: Implemented (Not tested)
- *     UQSUB8:  Implemented (Not tested)
- *     SHADD16: Implemented (Not tested)
- *     SHADD8:  Implemented (Not tested)
- *     SHASX:   Implemented (Not tested)
- *     SHSAX:   Implemented (Not tested)
- *     SHSUB16: Implemented (Not tested)
- *     SHSUB8:  Implemented (Not tested)
- *     UHADD16: Implemented (Not tested)
- *     UHADD8:  Implemented (Not tested)
- *     UHASX:   Implemented (Not tested)
- *     UHSAX:   Implemented (Not tested)
- *     UHSUB16: Implemented (Not tested)
- *     UHSUB8:  Implemented (Not tested)
- *
- *   DSP / Media (ArmRecompileDspMedia):
- *     PKHBT:  Not implemented
- *     PKHTB:  Not implemented
- *     REV:    Not implemented
- *     REV16:  Not implemented
- *     REVSH:  Not implemented
- *     SEL:    Not implemented
- *     SSAT:   Not implemented
- *     SSAT16: Not implemented
- *     USAT:   Not implemented
- *     USAT16: Not implemented
- *     USAD8:  Not implemented
- *     USADA8: Not implemented
+ *   DSP Multiply (ArmRecompileDspMultiply): Implemented (Not tested)
+ *   DSP Arithmetic (ArmRecompileDspArithmetic): Implemented (Not tested)
+ *   DSP Media (ArmRecompileDspMedia): Implemented (Not tested)
  *
  *   Signed / Unsigned Extensions (ArmRecompileExtend):
  *     SXTB:  Not implemented
@@ -1006,216 +951,187 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
 static int ArmRecompileDspArithmetic(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
-  int Count = 3;
-  bool IsParallel = false;
-  bool IsSaturating = false;
-  bool IsMultiply = false;
-  bool IsLong = false;
-  bool HasAccumulator = false;
-  bool HasImmediate = false;
-  bool IsDual = false;
-  bool IsWordHalf = false;
-  bool IsRounded = false;
+  RequireCount(Arm, 3);
 
-  (void)IsParallel;
-  (void)IsSaturating;
-  (void)IsMultiply;
-  (void)IsLong;
-  (void)HasAccumulator;
-  (void)HasImmediate;
-  (void)IsDual;
-  (void)IsWordHalf;
-  (void)IsRounded;
+  cs_arm_op *Destination = DestinationOperand(Arm);
+  cs_arm_op *Source1 = SourceOperand(Arm, 1);
+  cs_arm_op *Source2 = SourceOperand(Arm, 2);
+
+  RequireType(Destination, ARM_OP_REG);
+  RequireType(Source1, ARM_OP_REG);
+  RequireType(Source2, ARM_OP_REG);
+
+  AppendLine("DspArithmetic(%u, &%s, %s, %s);", Instruction->id,
+             RegisterName(Destination), RegisterName(Source1),
+             RegisterName(Source2));
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompileDspMultiply(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  RequireMinCount(Arm, 3);
+
+  cs_arm_op *Destination = DestinationOperand(Arm);
+  RequireType(Destination, ARM_OP_REG);
+
+  for (int Index = 1; Index < Arm->op_count; Index++) {
+    RequireType(Operand(Arm, Index), ARM_OP_REG);
+  }
+
+  AppendLine("DspMultiply(%u, &%s, %d, %s, %s, %s);", Instruction->id,
+             RegisterName(Destination), Arm->op_count,
+             Arm->op_count > 1 ? RegisterName(Operand(Arm, 1)) : "0",
+             Arm->op_count > 2 ? RegisterName(Operand(Arm, 2)) : "0",
+             Arm->op_count > 3 ? RegisterName(Operand(Arm, 3)) : "0");
+
+  return Ya3dsOk;
+}
+
+static int ArmRecompileDspMedia(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  cs_arm_op *Destination = DestinationOperand(Arm);
+  RequireType(Destination, ARM_OP_REG);
+
+  const char *DestinationName = RegisterName(Destination);
 
   switch (Instruction->id) {
-  case ARM_INS_SADD8:
-  case ARM_INS_SADD16:
-  case ARM_INS_SASX:
-  case ARM_INS_SSAX:
-  case ARM_INS_SSUB8:
-  case ARM_INS_SSUB16:
-  case ARM_INS_QADD8:
-  case ARM_INS_QADD16:
-  case ARM_INS_QASX:
-  case ARM_INS_QSAX:
-  case ARM_INS_QSUB8:
-  case ARM_INS_QSUB16:
-  case ARM_INS_SHADD8:
-  case ARM_INS_SHADD16:
-  case ARM_INS_SHASX:
-  case ARM_INS_SHSAX:
-  case ARM_INS_SHSUB8:
-  case ARM_INS_SHSUB16:
-  case ARM_INS_UADD8:
-  case ARM_INS_UADD16:
-  case ARM_INS_UASX:
-  case ARM_INS_USAX:
-  case ARM_INS_USUB8:
-  case ARM_INS_USUB16:
-  case ARM_INS_UQADD8:
-  case ARM_INS_UQADD16:
-  case ARM_INS_UQASX:
-  case ARM_INS_UQSAX:
-  case ARM_INS_UQSUB8:
-  case ARM_INS_UQSUB16:
-  case ARM_INS_UHADD8:
-  case ARM_INS_UHADD16:
-  case ARM_INS_UHASX:
-  case ARM_INS_UHSAX:
-  case ARM_INS_UHSUB8:
-  case ARM_INS_UHSUB16:
-    IsParallel = true;
-    break;
+  case ARM_INS_PKHBT:
+  case ARM_INS_PKHTB: {
+    RequireCount(Arm, 3);
 
-  case ARM_INS_QADD:
-  case ARM_INS_QSUB:
-  case ARM_INS_QDADD:
-  case ARM_INS_QDSUB:
-    IsSaturating = true;
-    break;
+    cs_arm_op *Source1 = SourceOperand(Arm, 1);
+    cs_arm_op *Source2 = SourceOperand(Arm, 2);
 
-  case ARM_INS_SSAT:
-  case ARM_INS_SSAT16:
-  case ARM_INS_USAT:
-  case ARM_INS_USAT16:
-    IsSaturating = true;
-    HasImmediate = true;
-    break;
+    RequireType(Source1, ARM_OP_REG);
+    RequireType(Source2, ARM_OP_REG);
 
-  case ARM_INS_SMLABB:
-  case ARM_INS_SMLABT:
-  case ARM_INS_SMLATB:
-  case ARM_INS_SMLATT:
-  case ARM_INS_SMLAWB:
-  case ARM_INS_SMLAWT:
-  case ARM_INS_SMLAD:
-  case ARM_INS_SMLADX:
-  case ARM_INS_SMLSD:
-  case ARM_INS_SMLSDX:
-  case ARM_INS_SMMLA:
-  case ARM_INS_SMMLAR:
-  case ARM_INS_SMMLS:
-  case ARM_INS_SMMLSR:
-  case ARM_INS_USADA8:
-    IsMultiply = true;
-    HasAccumulator = true;
-    Count = 4;
-    break;
+    unsigned Shift = Source2->shift.value;
 
-  case ARM_INS_SMLALBB:
-  case ARM_INS_SMLALBT:
-  case ARM_INS_SMLALTB:
-  case ARM_INS_SMLALTT:
-  case ARM_INS_SMLALD:
-  case ARM_INS_SMLALDX:
-  case ARM_INS_SMLSLD:
-  case ARM_INS_SMLSLDX:
-    IsMultiply = true;
-    IsLong = true;
-    Count = 4;
-    break;
+    if (Instruction->id == ARM_INS_PKHBT) {
+      AppendLine("%s = (%s & 0x0000FFFFu) | (%s << %u);", DestinationName,
+                 RegisterName(Source1), RegisterName(Source2), Shift);
+    } else {
+      if (Shift == 0) {
+        Shift = 32;
+      }
 
-  case ARM_INS_SMULBB:
-  case ARM_INS_SMULBT:
-  case ARM_INS_SMULTB:
-  case ARM_INS_SMULTT:
-  case ARM_INS_SMULWB:
-  case ARM_INS_SMULWT:
-  case ARM_INS_SMUAD:
-  case ARM_INS_SMUADX:
-  case ARM_INS_SMUSD:
-  case ARM_INS_SMUSDX:
-  case ARM_INS_SMMUL:
-  case ARM_INS_SMMULR:
-  case ARM_INS_USAD8:
-    IsMultiply = true;
-    break;
+      AppendLine("%s = (%s & 0xFFFF0000u) | ((uint32_t)((int32_t)%s >> %u) & "
+                 "0x0000FFFFu);",
+                 DestinationName, RegisterName(Source1), RegisterName(Source2),
+                 Shift);
+    }
+
+    return Ya3dsOk;
+  }
+
+  case ARM_INS_SEL: {
+    RequireCount(Arm, 3);
+
+    cs_arm_op *Source1 = SourceOperand(Arm, 1);
+    cs_arm_op *Source2 = SourceOperand(Arm, 2);
+
+    RequireType(Source1, ARM_OP_REG);
+    RequireType(Source2, ARM_OP_REG);
+
+    AppendLine("%s = "
+               "((cpsr.GE & 0x1) ? (%s & 0x000000FFu) : (%s & 0x000000FFu)) | "
+               "((cpsr.GE & 0x2) ? (%s & 0x0000FF00u) : (%s & 0x0000FF00u)) | "
+               "((cpsr.GE & 0x4) ? (%s & 0x00FF0000u) : (%s & 0x00FF0000u)) | "
+               "((cpsr.GE & 0x8) ? (%s & 0xFF000000u) : (%s & 0xFF000000u));",
+               DestinationName, RegisterName(Source1), RegisterName(Source2),
+               RegisterName(Source1), RegisterName(Source2),
+               RegisterName(Source1), RegisterName(Source2),
+               RegisterName(Source1), RegisterName(Source2));
+
+    return Ya3dsOk;
+  }
+
+  case ARM_INS_REV: {
+    RequireCount(Arm, 2);
+
+    cs_arm_op *Source = SourceOperand(Arm, 1);
+    RequireType(Source, ARM_OP_REG);
+
+    AppendLine("%s = __builtin_bswap32(%s);", DestinationName,
+               RegisterName(Source));
+
+    return Ya3dsOk;
+  }
+
+  case ARM_INS_REV16: {
+    RequireCount(Arm, 2);
+
+    cs_arm_op *Source = SourceOperand(Arm, 1);
+    RequireType(Source, ARM_OP_REG);
+
+    AppendLine("%s = ((%s & 0x00FF00FFu) << 8) | ((%s & 0xFF00FF00u) >> 8);",
+               DestinationName, RegisterName(Source), RegisterName(Source));
+
+    return Ya3dsOk;
+  }
+
+  case ARM_INS_REVSH: {
+    RequireCount(Arm, 2);
+
+    cs_arm_op *Source = SourceOperand(Arm, 1);
+    RequireType(Source, ARM_OP_REG);
+
+    AppendLine(
+        "%s = (uint32_t)(int32_t)(int16_t)((%s << 8) | ((%s >> 8) & 0xFFu));",
+        DestinationName, RegisterName(Source), RegisterName(Source));
+
+    return Ya3dsOk;
+  }
+
+  case ARM_INS_SXTB:
+  case ARM_INS_SXTH:
+  case ARM_INS_UXTB:
+  case ARM_INS_UXTH:
+  case ARM_INS_SXTB16:
+  case ARM_INS_UXTB16: {
+    RequireCount(Arm, 2);
+
+    cs_arm_op *Source = SourceOperand(Arm, 1);
+    RequireType(Source, ARM_OP_REG);
+
+    unsigned Rotate = Source->shift.value;
+
+    if (Rotate != 0 && Rotate != 8 && Rotate != 16 && Rotate != 24) {
+      return Ya3dsFail;
+    }
+
+    const char *SourceName = RegisterName(Source);
+
+    if (Instruction->id == ARM_INS_SXTB) {
+      AppendLine("%s = (uint32_t)(int32_t)(int8_t)((%s >> %u) | (%s << %u));",
+                 DestinationName, SourceName, Rotate, SourceName, 32 - Rotate);
+    } else if (Instruction->id == ARM_INS_SXTH) {
+      AppendLine("%s = (uint32_t)(int32_t)(int16_t)((%s >> %u) | (%s << %u));",
+                 DestinationName, SourceName, Rotate, SourceName, 32 - Rotate);
+    } else if (Instruction->id == ARM_INS_UXTB) {
+      AppendLine("%s = ((%s >> %u) | (%s << %u)) & 0xFFu;", DestinationName,
+                 SourceName, Rotate, SourceName, 32 - Rotate);
+    } else if (Instruction->id == ARM_INS_UXTH) {
+      AppendLine("%s = ((%s >> %u) | (%s << %u)) & 0xFFFFu;", DestinationName,
+                 SourceName, Rotate, SourceName, 32 - Rotate);
+    } else if (Instruction->id == ARM_INS_SXTB16) {
+      AppendLine("%s = (uint32_t)(int32_t)(int16_t)((%s >> %u) & 0xFFu) | "
+                 "((uint32_t)(int32_t)(int16_t)((%s >> %u) & 0xFF00u) << 8);",
+                 DestinationName, SourceName, Rotate, SourceName, Rotate);
+    } else {
+      AppendLine("%s = ((%s >> %u) & 0xFFu) | ((%s >> %u) & 0xFF00u);",
+                 DestinationName, SourceName, Rotate, SourceName, Rotate - 8);
+    }
+
+    return Ya3dsOk;
+  }
 
   default:
     return Ya3dsFail;
   }
-
-  RequireCount(Arm, Count);
-
-  cs_arm_op *Destination = Operand(Arm, 0);
-  RequireType(Destination, ARM_OP_REG);
-
-  cs_arm_op *DestinationHigh = NULL;
-  cs_arm_op *Source1 = NULL;
-  cs_arm_op *Source2 = NULL;
-  cs_arm_op *Accumulator = NULL;
-  cs_arm_op *ImmediateOperand = NULL;
-
-  if (HasImmediate) {
-    ImmediateOperand = Operand(Arm, 1);
-    Source1 = Operand(Arm, 2);
-
-    RequireType(ImmediateOperand, ARM_OP_IMM);
-    RequireType(Source1, ARM_OP_REG);
-  } else if (IsLong) {
-    DestinationHigh = Operand(Arm, 1);
-    Source1 = Operand(Arm, 2);
-    Source2 = Operand(Arm, 3);
-
-    RequireType(DestinationHigh, ARM_OP_REG);
-    RequireType(Source1, ARM_OP_REG);
-    RequireType(Source2, ARM_OP_REG);
-  } else {
-    Source1 = Operand(Arm, 1);
-    Source2 = Operand(Arm, 2);
-
-    RequireType(Source1, ARM_OP_REG);
-    RequireType(Source2, ARM_OP_REG);
-
-    if (HasAccumulator) {
-      Accumulator = Operand(Arm, 3);
-      RequireType(Accumulator, ARM_OP_REG);
-    }
-  }
-
-  const char *DestinationName = RegisterName(Destination);
-  const char *DestinationHighName =
-      IsLong ? RegisterName(DestinationHigh) : "NULL";
-  const char *Source1Name = RegisterName(Source1);
-  const char *Source2Name = Source2 ? RegisterName(Source2) : "0";
-  const char *AccumulatorName = Accumulator ? RegisterName(Accumulator) : "0";
-
-  Require(DestinationName != NULL);
-  Require(Source1Name != NULL);
-
-  if (Source2) {
-    Require(Source2Name != NULL);
-  }
-
-  if (DestinationHigh) {
-    Require(DestinationHighName != NULL);
-  }
-
-  if (Accumulator) {
-    Require(AccumulatorName != NULL);
-  }
-
-  uint32_t Immediate = HasImmediate ? (uint32_t)ImmediateOperand->imm : 0;
-
-  unsigned int ShiftType = Source2 ? Source2->shift.type : 0;
-  unsigned int ShiftValue = Source2 ? Source2->shift.value : 0;
-
-  const char *Condition = GetCondition(Arm);
-
-  if (Condition != NULL) {
-    AppendLine("if (%s) {", Condition);
-  }
-
-  AppendLine("DspArithmetic(%u, &%s, %s, %s, %s, %s, 0x%x, %u, %u, "
-             "&cpsr.GE, &cpsr.Q);",
-             Instruction->id, DestinationName, DestinationHighName, Source1Name,
-             Source2Name, AccumulatorName, Immediate, ShiftType, ShiftValue);
-
-  if (Condition != NULL) {
-    AppendLine("}");
-  }
-
-  return Ya3dsOk;
 }
 
 static int ArmRecompileInstruction(cs_insn *Instruction) {
@@ -1345,47 +1261,66 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_QDADD:
   case ARM_INS_QDSUB:
   case ARM_INS_SSAT:
-  case ARM_INS_SSAT16:
   case ARM_INS_USAT:
+  case ARM_INS_SSAT16:
   case ARM_INS_USAT16:
+    Status = ArmRecompileDspArithmetic(Instruction);
+    break;
+
   case ARM_INS_SMLABB:
   case ARM_INS_SMLABT:
   case ARM_INS_SMLATB:
   case ARM_INS_SMLATT:
-  case ARM_INS_SMLAWB:
-  case ARM_INS_SMLAWT:
-  case ARM_INS_SMLAD:
-  case ARM_INS_SMLADX:
-  case ARM_INS_SMLSD:
-  case ARM_INS_SMLSDX:
-  case ARM_INS_SMMLA:
-  case ARM_INS_SMMLAR:
-  case ARM_INS_SMMLS:
-  case ARM_INS_SMMLSR:
-  case ARM_INS_USADA8:
   case ARM_INS_SMLALBB:
   case ARM_INS_SMLALBT:
   case ARM_INS_SMLALTB:
   case ARM_INS_SMLALTT:
-  case ARM_INS_SMLALD:
-  case ARM_INS_SMLALDX:
-  case ARM_INS_SMLSLD:
-  case ARM_INS_SMLSLDX:
+  case ARM_INS_SMLAWB:
+  case ARM_INS_SMLAWT:
   case ARM_INS_SMULBB:
   case ARM_INS_SMULBT:
   case ARM_INS_SMULTB:
   case ARM_INS_SMULTT:
   case ARM_INS_SMULWB:
   case ARM_INS_SMULWT:
+  case ARM_INS_SMLAD:
+  case ARM_INS_SMLADX:
+  case ARM_INS_SMLSD:
+  case ARM_INS_SMLSDX:
+  case ARM_INS_SMLALD:
+  case ARM_INS_SMLALDX:
+  case ARM_INS_SMLSLD:
+  case ARM_INS_SMLSLDX:
   case ARM_INS_SMUAD:
   case ARM_INS_SMUADX:
   case ARM_INS_SMUSD:
   case ARM_INS_SMUSDX:
+  case ARM_INS_SMMLA:
+  case ARM_INS_SMMLAR:
+  case ARM_INS_SMMLS:
+  case ARM_INS_SMMLSR:
   case ARM_INS_SMMUL:
   case ARM_INS_SMMULR:
   case ARM_INS_USAD8:
-    Status = ArmRecompileDspArithmetic(Instruction);
+  case ARM_INS_USADA8:
+    Status = ArmRecompileDspMultiply(Instruction);
     break;
+
+  case ARM_INS_PKHBT:
+  case ARM_INS_PKHTB:
+  case ARM_INS_SEL:
+  case ARM_INS_REV:
+  case ARM_INS_REV16:
+  case ARM_INS_REVSH:
+  case ARM_INS_SXTB:
+  case ARM_INS_SXTH:
+  case ARM_INS_SXTB16:
+  case ARM_INS_UXTB:
+  case ARM_INS_UXTH:
+  case ARM_INS_UXTB16:
+    Status = ArmRecompileDspMedia(Instruction);
+    break;
+
   default:
     LogError("Unsupported instruction: %s %s", Instruction->mnemonic,
              Instruction->op_str);
