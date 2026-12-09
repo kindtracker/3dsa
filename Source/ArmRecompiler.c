@@ -490,6 +490,9 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
   case ARM_INS_SMLAL:
     Count = 4;
     break;
+  case ARM_INS_MOV:
+    Count = 2;
+    break;
   }
 
   RequireCount(Arm, Count);
@@ -499,13 +502,23 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
   cs_arm_op *Source2 = Operand(Arm, 2);
 
   RequireType(Destination, ARM_OP_REG);
-  RequireType(Source1, ARM_OP_REG);
+
+  if (Instruction->id != ARM_INS_MOV) {
+    RequireType(Source1, ARM_OP_REG);
+  } else {
+    RequireTypes(Source1, ARM_OP_REG, ARM_OP_IMM);
+  }
 
   const char *DestinationName = RegisterName(Destination);
-  const char *Source1Name = RegisterName(Source1);
-
   Require(DestinationName != NULL);
-  Require(Source1Name != NULL);
+
+  char Source1Name[64];
+
+  if (Instruction->id != ARM_INS_MOV) {
+    const char *Name = RegisterName(Source1);
+    Require(Name != NULL);
+    snprintf(Source1Name, sizeof(Source1Name), "%s", Name);
+  }
 
   char Right[64];
 
@@ -515,6 +528,8 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     snprintf(Right, sizeof(Right), "%s", Name);
   } else if (IsImmediate(Source2)) {
     snprintf(Right, sizeof(Right), "0x%x", (uint32_t)Source2->imm);
+  } else if (Count == 2) {
+    memset(Right, 0, sizeof(Right));
   } else {
     return Ya3dsFail;
   }
@@ -571,8 +586,9 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
     return Ya3dsFail;
   }
 
-  if (Condition != NULL)
+  if (Condition != NULL) {
     AppendLine("if (%s) {", Condition);
+  }
 
   const char *Prefix = Condition != NULL ? "  " : "";
 
@@ -668,12 +684,15 @@ static int ArmRecompileDataProcess(cs_insn *Instruction) {
       AppendLine("  %s = (uint32_t)((uint64_t)Result >> 32);", HighName);
       AppendLine("}");
     }
+  } else if (Instruction->id == ARM_INS_MOV) {
+    AppendLine("%s = %s;", DestinationName, Source1Name);
   } else {
     return Ya3dsFail;
   }
 
-  if (Condition != NULL)
+  if (Condition != NULL) {
     AppendLine("}");
+  }
 
   return Ya3dsOk;
 }
@@ -685,9 +704,6 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   int Status = Ya3dsOk;
 
   switch (Instruction->id) {
-  case ARM_INS_MOV:
-    Status = ArmRecompileMove(Instruction);
-    break;
   case ARM_INS_B:
     Status = ArmRecompileBranch(Instruction);
     break;
@@ -715,6 +731,7 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_LDRT:
     Status = ArmRecompileLoad(Instruction);
     break;
+  case ARM_INS_MOV:
   case ARM_INS_ADD:
   case ARM_INS_ADC:
   case ARM_INS_SUB:
