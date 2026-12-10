@@ -682,6 +682,161 @@ static int EmulatorRunStore(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
+static int EmulatorRunLoadStore(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  bool IsLoad = false;
+  bool IsStack = false;
+  bool Increment = true;
+  bool Before = false;
+
+  arm_reg BaseRegister = ARM_REG_INVALID;
+  uint8_t RegisterStart = 1;
+
+  switch (Instruction->id) {
+  case ARM_INS_LDM:
+    IsLoad = true;
+    break;
+  case ARM_INS_LDMDA:
+    IsLoad = true;
+    Increment = false;
+    break;
+  case ARM_INS_LDMDB:
+    IsLoad = true;
+    Increment = false;
+    Before = true;
+    break;
+  case ARM_INS_LDMIB:
+    IsLoad = true;
+    Before = true;
+    break;
+  case ARM_INS_STM:
+    break;
+  case ARM_INS_STMDA:
+    Increment = false;
+    break;
+  case ARM_INS_STMDB:
+    Increment = false;
+    Before = true;
+    break;
+  case ARM_INS_STMIB:
+    Before = true;
+    break;
+  case ARM_INS_PUSH:
+    IsStack = true;
+    Increment = false;
+    Before = true;
+    RegisterStart = 0;
+    BaseRegister = ARM_REG_SP;
+    break;
+  case ARM_INS_POP:
+    IsLoad = true;
+    IsStack = true;
+    RegisterStart = 0;
+    BaseRegister = ARM_REG_SP;
+    break;
+  default:
+    LogError("Invalid instruction in EmulatorRunLoadStore: %s",
+             Instruction->mnemonic);
+    LogError("Expected 'ldm', 'ldmda', 'ldmdb', 'ldmib', 'stm', "
+             "'stmda', 'stmdb', 'stmib', 'push', or 'pop'");
+    return Ya3dsFail;
+  }
+
+  if (Arm->usermode || Arm->op_count <= RegisterStart) {
+    return Ya3dsFail;
+  }
+
+  if (!IsStack) {
+    cs_arm_op *Base = Operand(Arm, 0);
+
+    if (!IsRegister(Base) || Base->reg == ARM_REG_PC) {
+      return Ya3dsFail;
+    }
+
+    BaseRegister = Base->reg;
+  }
+
+  arm_reg Registers[16];
+  uint32_t RegisterCount = 0;
+
+  for (uint32_t i = RegisterStart; i < Arm->op_count; i++) {
+    cs_arm_op *OperandOp = Operand(Arm, i);
+
+    if (!IsRegister(OperandOp) || RegisterCount >= 16) {
+      return Ya3dsFail;
+    }
+
+    if (CpuRegisterIndex(OperandOp->reg) < 0) {
+      return Ya3dsFail;
+    }
+
+    Registers[RegisterCount++] = OperandOp->reg;
+  }
+
+  for (uint32_t i = 0; i < RegisterCount; i++) {
+    for (uint32_t j = i + 1; j < RegisterCount; j++) {
+      if (CpuRegisterIndex(Registers[j]) < CpuRegisterIndex(Registers[i])) {
+        arm_reg Temporary = Registers[i];
+        Registers[i] = Registers[j];
+        Registers[j] = Temporary;
+      }
+    }
+  }
+
+  uint32_t BaseAddress = 0;
+  CpuReadRegister(BaseRegister, &BaseAddress);
+
+  uint32_t Address = BaseAddress;
+  uint32_t Offset = RegisterCount * 4;
+
+  if (Increment) {
+    if (Before) {
+      Address += 4;
+    }
+  } else {
+    Address -= Offset;
+
+    if (!Before) {
+      Address += 4;
+    }
+  }
+
+  for (uint32_t i = 0; i < RegisterCount; i++) {
+    if (IsLoad) {
+      uint32_t Value = CpuMemoryRead32(Address);
+
+      if (Registers[i] == ARM_REG_PC) {
+        Cpu->ThumbMode = (Value & 1u) != 0;
+        Cpu->R[15] = Value & (Cpu->ThumbMode ? ~1u : ~3u);
+      } else {
+        CpuWriteRegister(Registers[i], Value);
+      }
+    } else {
+      uint32_t Value = 0;
+
+      CpuReadRegister(Registers[i], &Value);
+
+      if (Registers[i] == ARM_REG_PC) {
+        Value = Cpu->R[15] + 12;
+      }
+
+      CpuMemoryWrite32(Address, Value);
+    }
+
+    Address += 4;
+  }
+
+  if (IsStack || Arm->writeback) {
+    uint32_t UpdatedAddress =
+        Increment ? BaseAddress + Offset : BaseAddress - Offset;
+
+    CpuWriteRegister(BaseRegister, UpdatedAddress);
+  }
+
+  return Ya3dsOk;
+}
+
 static int EmulatorRunInstruction(void) {
   uint32_t Code = CpuMemoryRead32(Cpu->R[15]);
   cs_insn *Instruction = NULL;
@@ -775,6 +930,18 @@ static int EmulatorRunInstruction(void) {
   case ARM_INS_STRT:
     Status = EmulatorRunStore(Instruction);
     break;
+  case ARM_INS_LDM:
+  case ARM_INS_LDMDA:
+  case ARM_INS_LDMDB:
+  case ARM_INS_LDMIB:
+  case ARM_INS_STM:
+  case ARM_INS_STMDA:
+  case ARM_INS_STMDB:
+  case ARM_INS_STMIB:
+  case ARM_INS_PUSH:
+  case ARM_INS_POP:
+    Status = EmulatorRunLoadStore(Instruction);
+    break;
   default:
     LogError("Unknown instruction at 0x%0x: 0x%08x", Cpu->R[15], Code);
     LogError("0x%08x: %s %s", Instruction->address, Instruction->mnemonic,
@@ -823,6 +990,8 @@ int EmulatorRun(const char *Code, size_t CodeSize, cs_mode Mode) {
   Cpu = Malloc(sizeof(CpuType));
 
   memcpy(Cpu->Memory, Code, CodeSize);
+
+  Cpu->R[13] = MemorySize - (1024 * 1024);
 
   int Status = Ya3dsFail;
 
