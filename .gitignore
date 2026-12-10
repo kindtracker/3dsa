@@ -8,3 +8,4 @@ ya3ds
 *.lst
 *.map
 *.d
+*.dump.s

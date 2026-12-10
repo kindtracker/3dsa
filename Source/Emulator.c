@@ -20,35 +20,35 @@ static csh *Handle = NULL;
 #define Bit(Value, Index) (((Value) >> (Index)) & 1u)
 
 static uint32_t CpuMemoryRead8(uint32_t Address) {
-  uint8_t Result = Cpu->Memory[Address];
+  uint8_t Result = *((uint8_t *)Cpu->Memory + Address);
 
   return Result;
 }
 
 static uint32_t CpuMemoryRead16(uint32_t Address) {
   uint16_t Result;
-  memcpy(&Result, &Cpu->Memory[Address], 2);
+  memcpy(&Result, (uint8_t *)Cpu->Memory + Address, sizeof(Result));
 
   return Result;
 }
 
 static uint32_t CpuMemoryRead32(uint32_t Address) {
   uint32_t Result;
-  memcpy(&Result, &Cpu->Memory[Address], 4);
+  memcpy(&Result, (uint8_t *)Cpu->Memory + Address, sizeof(Result));
 
   return Result;
 }
 
 static void CpuMemoryWrite8(uint32_t Address, uint8_t Value) {
-  Cpu->Memory[Address] = Value;
+  *((uint8_t *)Cpu->Memory + Address) = Value;
 }
 
 static void CpuMemoryWrite16(uint32_t Address, uint16_t Value) {
-  memcpy(&Cpu->Memory[Address], &Value, 2);
+  memcpy((uint8_t *)Cpu->Memory + Address, &Value, sizeof(Value));
 }
 
 static void CpuMemoryWrite32(uint32_t Address, uint32_t Value) {
-  memcpy(&Cpu->Memory[Address], &Value, 4);
+  memcpy((uint8_t *)Cpu->Memory + Address, &Value, sizeof(Value));
 }
 
 static int CpuRegisterIndex(arm_reg Register) {
@@ -296,7 +296,6 @@ static int EmulatorRunDataProcessing(cs_insn *Instruction) {
   uint32_t B = 0;
   uint32_t Result = 0;
 
-  uint32_t CarryIn = (Cpu->Cpsr & CpsrCarryMask) != 0;
   bool Carry = false;
   bool Overflow = false;
 
@@ -518,9 +517,35 @@ static int EmulatorRunDataProcessing(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
+static int EmulatorRunSystem(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+  (void)Arm;
+
+  switch (Instruction->id) {
+  case ARM_INS_NOP:
+  case ARM_INS_HINT:
+  case ARM_INS_WFI:
+  case ARM_INS_WFE:
+  case ARM_INS_SEV:
+  case ARM_INS_DMB:
+  case ARM_INS_DSB:
+  case ARM_INS_ISB:
+    break;
+  }
+
+  return Ya3dsOk;
+}
+
 static int EmulatorRunInstruction(void) {
   uint32_t Code = CpuMemoryRead32(Cpu->R[15]);
   cs_insn *Instruction = NULL;
+
+  if (Cpu->ThumbMode) {
+    LogFatal("Cpu is in thumb mode");
+    return Ya3dsFail;
+  }
+
+  uint32_t PreviousPc = Cpu->R[15];
 
   size_t Count = cs_disasm(*Handle, (const uint8_t *)(&Code), 4, Cpu->R[15], 0,
                            &Instruction);
@@ -570,6 +595,16 @@ static int EmulatorRunInstruction(void) {
   case ARM_INS_TEQ:
     Status = EmulatorRunDataProcessing(Instruction);
     break;
+  case ARM_INS_NOP:
+  case ARM_INS_HINT:
+  case ARM_INS_WFI:
+  case ARM_INS_WFE:
+  case ARM_INS_SEV:
+  case ARM_INS_DMB:
+  case ARM_INS_DSB:
+  case ARM_INS_ISB:
+    Status = EmulatorRunSystem(Instruction);
+    break;
   default:
     LogError("Unknown instruction at 0x%0x: 0x%08x", Cpu->R[15], Code);
     LogError("0x%08x: %s %s", Instruction->address, Instruction->mnemonic,
@@ -584,7 +619,9 @@ static int EmulatorRunInstruction(void) {
     return Status;
   }
 
-  Cpu->R[15] += 4;
+  if (Cpu->R[15] == PreviousPc) {
+    Cpu->R[15] += 4;
+  }
 
   return Ya3dsOk;
 }
