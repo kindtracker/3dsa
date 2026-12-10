@@ -2,6 +2,7 @@
 #include "Ya3ds.h"
 #include <capstone/arm.h>
 #include <capstone/capstone.h>
+#include <stdint.h>
 #include <stdio.h>
 
 static CpuType *Cpu = NULL;
@@ -531,7 +532,92 @@ static int EmulatorRunSystem(cs_insn *Instruction) {
   case ARM_INS_DSB:
   case ARM_INS_ISB:
     break;
+  default:
+    LogError("Invalid instruction in EmulatorRunSystem: %s",
+             Instruction->mnemonic);
+    LogError(
+        "Expected 'nop', 'hint', 'wfi', 'wfe', 'sev', 'dmb', 'dsb', or 'isb'");
+    return Ya3dsFail;
   }
+
+  return Ya3dsOk;
+}
+
+static int EmulatorRunLoad(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  cs_arm_op *Destination = DestinationOperand(Arm);
+  cs_arm_op *SourceOp = SourceOperand(Arm, 1);
+
+  uint32_t Address = 0;
+  uint32_t Result = 0;
+
+  if (Instruction->id != ARM_INS_LDRD) {
+    if (IsImmediate(SourceOp)) {
+      Address = (uint32_t)SourceOp->imm;
+    } else if (IsRegister(SourceOp)) {
+      CpuReadRegister(SourceOp->reg, &Address);
+    } else if (IsMemory(SourceOp)) {
+      CpuReadRegister(SourceOp->mem.base, &Address);
+      Address += SourceOp->mem.disp;
+    } else {
+      return Ya3dsFail;
+    }
+  }
+
+  switch (Instruction->id) {
+  case ARM_INS_LDR:
+  case ARM_INS_LDRT:
+    Result = CpuMemoryRead32(Address);
+    break;
+  case ARM_INS_LDRB:
+  case ARM_INS_LDRBT:
+    Result = CpuMemoryRead8(Address);
+    break;
+  case ARM_INS_LDRH:
+  case ARM_INS_LDRHT:
+    Result = CpuMemoryRead16(Address);
+    break;
+  case ARM_INS_LDRSB:
+  case ARM_INS_LDRSBT:
+    Result = (uint32_t)(int32_t)(int8_t)CpuMemoryRead8(Address);
+    break;
+  case ARM_INS_LDRSH:
+  case ARM_INS_LDRSHT:
+    Result = (uint32_t)(int32_t)(int16_t)CpuMemoryRead16(Address);
+    break;
+  case ARM_INS_LDRD: {
+    cs_arm_op *Destination2 = Operand(Arm, 1);
+    SourceOp = SourceOperand(Arm, 2);
+
+    if (IsImmediate(SourceOp)) {
+      Address = (uint32_t)SourceOp->imm;
+    } else if (IsRegister(SourceOp)) {
+      CpuReadRegister(SourceOp->reg, &Address);
+    } else if (IsMemory(SourceOp)) {
+      CpuReadRegister(SourceOp->mem.base, &Address);
+      Address += SourceOp->mem.disp;
+    } else {
+      return Ya3dsFail;
+    }
+
+    uint32_t Result1 = CpuMemoryRead32(Address);
+    uint32_t Result2 = CpuMemoryRead32(Address + 4);
+
+    CpuWriteRegister(Destination->reg, Result1);
+
+    CpuWriteRegister(Destination2->reg, Result2);
+    return Ya3dsOk;
+  }
+  default:
+    LogError("Invalid instruction in EmulatorRunLoad: %s",
+             Instruction->mnemonic);
+    LogError("Expected 'ldr', 'ldrt', 'ldrb', 'ldrbt', 'ldrh', 'ldrht', "
+             "'ldrsb', 'ldrsbt', 'ldrsh', 'ldrsht', or 'ldrd'");
+    return Ya3dsFail;
+  }
+
+  CpuWriteRegister(Destination->reg, Result);
 
   return Ya3dsOk;
 }
@@ -604,6 +690,18 @@ static int EmulatorRunInstruction(void) {
   case ARM_INS_DSB:
   case ARM_INS_ISB:
     Status = EmulatorRunSystem(Instruction);
+    break;
+  case ARM_INS_LDR:
+  case ARM_INS_LDRB:
+  case ARM_INS_LDRBT:
+  case ARM_INS_LDRD:
+  case ARM_INS_LDRH:
+  case ARM_INS_LDRSB:
+  case ARM_INS_LDRSBT:
+  case ARM_INS_LDRSH:
+  case ARM_INS_LDRT:
+  case ARM_INS_LDRSHT:
+    Status = EmulatorRunLoad(Instruction);
     break;
   default:
     LogError("Unknown instruction at 0x%0x: 0x%08x", Cpu->R[15], Code);
