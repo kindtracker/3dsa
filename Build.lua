@@ -10,7 +10,7 @@ local Output = "ya3ds"
 
 local CFiles = {
 	"Source/Main.c",
-	"Source/ArmRecompiler.c",
+	"Source/Emulator.c",
 	"Source/Formats/3dsx.c",
 	"Source/Helpers/File.c",
 	"Source/Logging/Logger.c",

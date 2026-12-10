@@ -1,4 +1,5 @@
 #include "Ya3ds.h"
+#include <capstone/capstone.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -53,8 +54,8 @@ int main(int Argc, char *Argv[]) {
     return 1;
   }
 
-  int Result =
-      ArmRecompile(FileObject->CodeSegment, FileObject->CodeSegmentSize);
+  int Result = EmulatorRun(FileObject->CodeSegment, FileObject->CodeSegmentSize,
+                           CS_MODE_ARM);
 
   free(FileObject);
   free(InputFile);

@@ -39,59 +39,41 @@ int AppendLine(const char *Format, ...) {
 #define IsInstruction(Instruction, Id) ((Instruction)->id == (Id))
 
 static const char *GetCondition(cs_arm *Arm) {
-  const char *Condition = NULL;
-
   switch (Arm->cc) {
   case ARM_CC_EQ:
-    Condition = "cpsr.Z == 1";
-    break;
+    return "Cpsr.Z";
   case ARM_CC_NE:
-    Condition = "cpsr.Z == 0";
-    break;
+    return "!Cpsr.Z";
   case ARM_CC_HS:
-    Condition = "cpsr.C == 1";
-    break;
+    return "Cpsr.C";
   case ARM_CC_LO:
-    Condition = "cpsr.C == 0";
-    break;
+    return "!Cpsr.C";
   case ARM_CC_MI:
-    Condition = "cpsr.N == 1";
-    break;
+    return "Cpsr.N";
   case ARM_CC_PL:
-    Condition = "cpsr.N == 0";
-    break;
+    return "!Cpsr.N";
   case ARM_CC_VS:
-    Condition = "cpsr.V == 1";
-    break;
+    return "Cpsr.V";
   case ARM_CC_VC:
-    Condition = "cpsr.V == 0";
-    break;
+    return "!Cpsr.V";
   case ARM_CC_HI:
-    Condition = "cpsr.C && !cpsr.Z";
-    break;
+    return "(Cpsr.C && !Cpsr.Z)";
   case ARM_CC_LS:
-    Condition = "!cpsr.C || cpsr.Z";
-    break;
+    return "(!Cpsr.C || Cpsr.Z)";
   case ARM_CC_GE:
-    Condition = "cpsr.N == cpsr.V";
-    break;
+    return "(Cpsr.N == Cpsr.V)";
   case ARM_CC_LT:
-    Condition = "cpsr.N != cpsr.V";
-    break;
+    return "(Cpsr.N != Cpsr.V)";
   case ARM_CC_GT:
-    Condition = "!cpsr.Z && cpsr.N == Cpsr.V";
-    break;
+    return "(!Cpsr.Z && Cpsr.N == Cpsr.V)";
   case ARM_CC_LE:
-    Condition = "cpsr.Z || cpsr.N != Cpsr.V";
-    break;
+    return "(Cpsr.Z || Cpsr.N != Cpsr.V)";
   case ARM_CC_AL:
   case ARM_CC_INVALID:
-    break;
+    return NULL;
   default:
     return NULL;
   }
-
-  return Condition;
 }
 
 static int ArmRecompileBranch(cs_insn *Instruction) {
@@ -104,11 +86,9 @@ static int ArmRecompileBranch(cs_insn *Instruction) {
       Instruction->id == ARM_INS_BX || Instruction->id == ARM_INS_BLX;
 
   if (IsExchange && IsRegister(Destination)) {
-    const char *Name = RegisterName(Destination);
-
-    snprintf(DestinationName, sizeof(DestinationName), "%s", Name);
+    snprintf(DestinationName, sizeof(DestinationName), "%s",
+             RegisterName(Destination));
   } else {
-
     snprintf(DestinationName, sizeof(DestinationName), "0x%08x",
              (uint32_t)Destination->imm);
   }
@@ -138,18 +118,9 @@ static int ArmRecompileBranch(cs_insn *Instruction) {
 
   case ARM_INS_BLX:
     AppendLine("%slr = pc + 4;", Prefix);
-
-    if (IsRegister(Destination)) {
-      AppendLine("%spc = %s & ~1u;", Prefix, DestinationName);
-      AppendLine("%sThumbMode = %s & 1;", Prefix, DestinationName);
-    } else {
-      AppendLine("%spc = %s & ~1u;", Prefix, DestinationName);
-      AppendLine("%sThumbMode = 1;", Prefix);
-    }
+    AppendLine("%spc = %s & ~1u;", Prefix, DestinationName);
+    AppendLine("%sThumbMode = %s & 1;", Prefix, DestinationName);
     break;
-
-  default:
-    return Ya3dsFail;
   }
 
   if (Condition != NULL) {
@@ -176,39 +147,41 @@ static int ArmRecompileLoad(cs_insn *Instruction) {
     AppendLine("if (%s) {", Condition);
   }
 
+  const char *Prefix = Condition != NULL ? "  " : "";
+
   switch (Instruction->id) {
   case ARM_INS_LDR:
   case ARM_INS_LDRT:
-    AppendLine("%s = MemoryRead32(%s);", DestinationName, BaseName);
+    AppendLine("%s%s = MemoryRead32(%s);", Prefix, DestinationName, BaseName);
     break;
+
   case ARM_INS_LDRB:
   case ARM_INS_LDRBT:
-    AppendLine("%s = MemoryRead8(%s);", DestinationName, BaseName);
+    AppendLine("%s%s = MemoryRead8(%s);", Prefix, DestinationName, BaseName);
     break;
+
   case ARM_INS_LDRH:
   case ARM_INS_LDRHT:
-    AppendLine("%s = MemoryRead16(%s);", DestinationName, BaseName);
+    AppendLine("%s%s = MemoryRead16(%s);", Prefix, DestinationName, BaseName);
     break;
+
   case ARM_INS_LDRSB:
   case ARM_INS_LDRSBT:
-    AppendLine("%s = (int32_t)(int8_t)MemoryRead8(%s);", DestinationName,
-               BaseName);
+    AppendLine("%s%s = (int32_t)(int8_t)MemoryRead8(%s);", Prefix,
+               DestinationName, BaseName);
     break;
+
   case ARM_INS_LDRSH:
   case ARM_INS_LDRSHT:
-    AppendLine("%s = (int32_t)(int16_t)MemoryRead16(%s);", DestinationName,
-               BaseName);
+    AppendLine("%s%s = (int32_t)(int16_t)MemoryRead16(%s);", Prefix,
+               DestinationName, BaseName);
     break;
-  case ARM_INS_LDRD: {
-    cs_arm_op *DestinationHigh = Operand(Arm, 1);
 
-    AppendLine("%s = MemoryRead32(%s);", DestinationName, BaseName);
-    AppendLine("%s = MemoryRead32(%s + 4);", RegisterName(DestinationHigh),
-               BaseName);
+  case ARM_INS_LDRD:
+    AppendLine("%s%s = MemoryRead32(%s);", Prefix, DestinationName, BaseName);
+    AppendLine("%s%s = MemoryRead32(%s + 4);", Prefix,
+               RegisterName(Operand(Arm, 1)), BaseName);
     break;
-  }
-  default:
-    return Ya3dsFail;
   }
 
   if (Condition != NULL) {
@@ -242,25 +215,30 @@ static int ArmRecompileStore(cs_insn *Instruction) {
     AppendLine("if (%s) {", Condition);
   }
 
+  const char *Prefix = Condition != NULL ? "  " : "";
+
   switch (Instruction->id) {
   case ARM_INS_STR:
   case ARM_INS_STRT:
-    AppendLine("MemoryWrite32(%s, %s);", MemoryName, Source1Name);
+    AppendLine("%sMemoryWrite32(%s, %s);", Prefix, MemoryName, Source1Name);
     break;
+
   case ARM_INS_STRB:
   case ARM_INS_STRBT:
-    AppendLine("MemoryWrite8(%s, (uint8_t)%s);", MemoryName, Source1Name);
+    AppendLine("%sMemoryWrite8(%s, (uint8_t)%s);", Prefix, MemoryName,
+               Source1Name);
     break;
+
   case ARM_INS_STRH:
   case ARM_INS_STRHT:
-    AppendLine("MemoryWrite16(%s, (uint16_t)%s);", MemoryName, Source1Name);
+    AppendLine("%sMemoryWrite16(%s, (uint16_t)%s);", Prefix, MemoryName,
+               Source1Name);
     break;
+
   case ARM_INS_STRD:
-    AppendLine("MemoryWrite32(%s, %s);", MemoryName, Source1Name);
-    AppendLine("MemoryWrite32(%s + 4, %s);", MemoryName, Source2Name);
+    AppendLine("%sMemoryWrite32(%s, %s);", Prefix, MemoryName, Source1Name);
+    AppendLine("%sMemoryWrite32(%s + 4, %s);", Prefix, MemoryName, Source2Name);
     break;
-  default:
-    return Ya3dsFail;
   }
 
   if (Condition != NULL) {
@@ -851,9 +829,6 @@ static int ArmRecompileDspMultiply(cs_insn *Instruction) {
 
   cs_arm_op *Destination = DestinationOperand(Arm);
 
-  for (int Index = 1; Index < Arm->op_count; Index++) {
-  }
-
   AppendLine("DspMultiply(%u, &%s, %d, %s, %s, %s);", Instruction->id,
              RegisterName(Destination), Arm->op_count,
              Arm->op_count > 1 ? RegisterName(Operand(Arm, 1)) : "0",
@@ -980,6 +955,382 @@ static int ArmRecompileDspMedia(cs_insn *Instruction) {
   }
 }
 
+static int VfpRegisterIndex(cs_arm_op *Operand, char *Type) {
+  const char *Name = RegisterName(Operand);
+
+  if (Name == NULL || (Name[0] != 's' && Name[0] != 'd')) {
+    return -1;
+  }
+
+  *Type = Name[0];
+  return atoi(Name + 1);
+}
+
+static const char *VfpRegisterName(cs_arm_op *Operand) {
+  char Type;
+  int Index = VfpRegisterIndex(Operand, &Type);
+
+  if (Index < 0) {
+    return NULL;
+  }
+
+  static char Name[64];
+
+  if (Type == 's') {
+    snprintf(Name, sizeof(Name), "VfpS[%d]", Index);
+  } else {
+    snprintf(Name, sizeof(Name), "VfpD[%d]", Index);
+  }
+
+  return Name;
+}
+
+static int ArmRecompileVfp(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition != NULL) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  cs_arm_op *Destination = Arm->op_count > 0 ? Operand(Arm, 0) : NULL;
+  cs_arm_op *Source1 = Arm->op_count > 1 ? Operand(Arm, 1) : NULL;
+  cs_arm_op *Source2 = Arm->op_count > 2 ? Operand(Arm, 2) : NULL;
+
+  const char *D = Destination != NULL ? VfpRegisterName(Destination) : NULL;
+  const char *A = Source1 != NULL ? VfpRegisterName(Source1) : NULL;
+  const char *B = Source2 != NULL ? VfpRegisterName(Source2) : NULL;
+
+  switch (Instruction->id) {
+  case ARM_INS_VADD:
+  case ARM_INS_VSUB:
+  case ARM_INS_VMUL:
+  case ARM_INS_VDIV:
+  case ARM_INS_VMLA:
+  case ARM_INS_VMLS:
+  case ARM_INS_VNMLA:
+  case ARM_INS_VNMLS:
+  case ARM_INS_VNMUL: {
+    if (D == NULL || A == NULL || B == NULL) {
+      return Ya3dsFail;
+    }
+
+    const char *Operator = "+";
+
+    if (Instruction->id == ARM_INS_VSUB || Instruction->id == ARM_INS_VMLS) {
+      Operator = "-";
+    } else if (Instruction->id == ARM_INS_VMUL ||
+               Instruction->id == ARM_INS_VMLA ||
+               Instruction->id == ARM_INS_VMLS ||
+               Instruction->id == ARM_INS_VNMLA ||
+               Instruction->id == ARM_INS_VNMLS ||
+               Instruction->id == ARM_INS_VNMUL) {
+      Operator = "*";
+    } else if (Instruction->id == ARM_INS_VDIV) {
+      Operator = "/";
+    }
+
+    if (Instruction->id == ARM_INS_VMLA) {
+      AppendLine("%s = %s + (%s * %s);", D, D, A, B);
+    } else if (Instruction->id == ARM_INS_VMLS) {
+      AppendLine("%s = %s - (%s * %s);", D, D, A, B);
+    } else if (Instruction->id == ARM_INS_VNMLA) {
+      AppendLine("%s = -(%s + (%s * %s));", D, D, A, B);
+    } else if (Instruction->id == ARM_INS_VNMLS) {
+      AppendLine("%s = -(%s - (%s * %s));", D, D, A, B);
+    } else if (Instruction->id == ARM_INS_VNMUL) {
+      AppendLine("%s = -(%s * %s);", D, A, B);
+    } else {
+      AppendLine("%s = %s %s %s;", D, A, Operator, B);
+    }
+    break;
+  }
+
+  case ARM_INS_VABS:
+    if (D == NULL || A == NULL)
+      return Ya3dsFail;
+    AppendLine("%s = fabs(%s);", D, A);
+    break;
+
+  case ARM_INS_VNEG:
+    if (D == NULL || A == NULL)
+      return Ya3dsFail;
+    AppendLine("%s = -(%s);", D, A);
+    break;
+
+  case ARM_INS_VSQRT:
+    if (D == NULL || A == NULL)
+      return Ya3dsFail;
+    AppendLine("%s = sqrt(%s);", D, A);
+    break;
+
+  case ARM_INS_VMOV:
+    if (D == NULL || A == NULL)
+      return Ya3dsFail;
+    AppendLine("%s = %s;", D, A);
+    break;
+
+  case ARM_INS_VCMP:
+  case ARM_INS_VCMPE: {
+    if (D == NULL || A == NULL)
+      return Ya3dsFail;
+
+    AppendLine("if (%s == %s) {", D, A);
+    AppendLine("FPSCR = (FPSCR & 0x0FFFFFFFu) | 0x60000000u;");
+    AppendLine("} else if (%s < %s) {", D, A);
+    AppendLine("FPSCR = (FPSCR & 0x0FFFFFFFu) | 0x80000000u;");
+    AppendLine("} else if (%s > %s) {", D, A);
+    AppendLine("FPSCR = (FPSCR & 0x0FFFFFFFu) | 0x20000000u;");
+    AppendLine("} else {");
+    AppendLine("FPSCR = (FPSCR & 0x0FFFFFFFu) | 0x30000000u;");
+    AppendLine("}");
+    break;
+  }
+
+  case ARM_INS_VLDR:
+  case ARM_INS_VSTR: {
+    if (Destination == NULL || Source1 == NULL || !IsMemory(Source1)) {
+      return Ya3dsFail;
+    }
+
+    char Type;
+    int Index = VfpRegisterIndex(Destination, &Type);
+
+    if (Index < 0)
+      return Ya3dsFail;
+
+    const char *Base = cs_reg_name(Handle, Source1->mem.base);
+    int Offset = Source1->mem.disp;
+
+    if (Source1->subtracted)
+      Offset = -Offset;
+
+    int IsLoad = Instruction->id == ARM_INS_VLDR;
+    int IsDouble = Type == 'd';
+
+    if (IsLoad && IsDouble) {
+      AppendLine("VfpD[%d] = MemoryRead64(R[%s] + (%d));", Index, Base, Offset);
+    } else if (IsLoad) {
+      AppendLine("VfpS[%d] = MemoryReadFloat32(R[%s] + (%d));", Index, Base,
+                 Offset);
+    } else if (IsDouble) {
+      AppendLine("MemoryWrite64(R[%s] + (%d), VfpD[%d]);", Base, Offset, Index);
+    } else {
+      AppendLine("MemoryWriteFloat32(R[%s] + (%d), VfpS[%d]);", Base, Offset,
+                 Index);
+    }
+
+    if (Arm->writeback) {
+      AppendLine("R[%s] += (%d);", Base, Offset);
+    }
+    break;
+  }
+
+  case ARM_INS_VPUSH:
+  case ARM_INS_VPOP:
+  case ARM_INS_VLDMIA:
+  case ARM_INS_VLDMDB:
+  case ARM_INS_VSTMIA:
+  case ARM_INS_VSTMDB: {
+    int IsLoad = Instruction->id == ARM_INS_VPOP ||
+                 Instruction->id == ARM_INS_VLDMIA ||
+                 Instruction->id == ARM_INS_VLDMDB;
+
+    int First = 0;
+    const char *Base = "R[13]";
+
+    if (Instruction->id != ARM_INS_VPUSH && Instruction->id != ARM_INS_VPOP) {
+      if (Arm->op_count < 2)
+        return Ya3dsFail;
+      Base = NULL;
+      Base = cs_reg_name(Handle, Operand(Arm, 0)->reg);
+      First = 1;
+    }
+
+    int Count = Arm->op_count - First;
+    if (Count <= 0)
+      return Ya3dsFail;
+
+    unsigned TotalSize = 0;
+
+    for (int Index = First; Index < Arm->op_count; Index++) {
+      char Type;
+      int Register = VfpRegisterIndex(Operand(Arm, Index), &Type);
+
+      if (Register < 0)
+        return Ya3dsFail;
+      TotalSize += Type == 'd' ? 8 : 4;
+    }
+
+    int Decrement = Instruction->id == ARM_INS_VPUSH ||
+                    Instruction->id == ARM_INS_VLDMDB ||
+                    Instruction->id == ARM_INS_VSTMDB;
+
+    AppendLine("uint32_t VfpAddress = %s %s %u;", Base, Decrement ? "-" : "+",
+               Decrement ? TotalSize : 0);
+
+    for (int Index = First; Index < Arm->op_count; Index++) {
+      char Type;
+      int Register = VfpRegisterIndex(Operand(Arm, Index), &Type);
+
+      if (Type == 'd') {
+        if (IsLoad) {
+          AppendLine("VfpD[%d] = MemoryRead64(VfpAddress);", Register);
+        } else {
+          AppendLine("MemoryWrite64(VfpAddress, VfpD[%d]);", Register);
+        }
+        AppendLine("VfpAddress += 8;");
+      } else {
+        if (IsLoad) {
+          AppendLine("VfpS[%d] = MemoryReadFloat32(VfpAddress);", Register);
+        } else {
+          AppendLine("MemoryWriteFloat32(VfpAddress, VfpS[%d]);", Register);
+        }
+        AppendLine("VfpAddress += 4;");
+      }
+    }
+
+    if (Arm->writeback || Instruction->id == ARM_INS_VPUSH ||
+        Instruction->id == ARM_INS_VPOP) {
+      AppendLine("%s %s= %u;", Base, Decrement ? "-" : "+", TotalSize);
+    }
+    break;
+  }
+
+  case ARM_INS_VMRS:
+    if (Destination == NULL)
+      return Ya3dsFail;
+    if (Destination->reg == ARM_REG_APSR || Destination->reg == ARM_REG_CPSR ||
+        Destination->reg == ARM_REG_PC) {
+      AppendLine("Cpsr.N = (FPSCR >> 31) & 1;");
+      AppendLine("Cpsr.Z = (FPSCR >> 30) & 1;");
+      AppendLine("Cpsr.C = (FPSCR >> 29) & 1;");
+      AppendLine("Cpsr.V = (FPSCR >> 28) & 1;");
+    } else {
+      AppendLine("R[%s] = FPSCR;", RegisterName(Destination));
+    }
+    break;
+
+  case ARM_INS_VMSR:
+    if (Source1 == NULL)
+      return Ya3dsFail;
+    AppendLine("FPSCR = R[%s];", RegisterName(Source1));
+    break;
+
+  case ARM_INS_VCVT:
+  case ARM_INS_VCVTR: {
+    if (D == NULL || A == NULL)
+      return Ya3dsFail;
+
+    char DestinationType;
+    char SourceType;
+
+    VfpRegisterIndex(Destination, &DestinationType);
+    VfpRegisterIndex(Source1, &SourceType);
+
+    if (DestinationType == 's' && SourceType == 'd') {
+      AppendLine("VfpS[%d] = (float)VfpD[%d];",
+                 VfpRegisterIndex(Destination, &DestinationType),
+                 VfpRegisterIndex(Source1, &SourceType));
+    } else if (DestinationType == 'd' && SourceType == 's') {
+      AppendLine("VfpD[%d] = (double)VfpS[%d];",
+                 VfpRegisterIndex(Destination, &DestinationType),
+                 VfpRegisterIndex(Source1, &SourceType));
+    } else {
+      AppendLine("%s = (int32_t)%s;", D, A);
+    }
+    break;
+  }
+
+  default:
+    if (Condition != NULL)
+      AppendLine("}");
+    return Ya3dsFail;
+  }
+
+  if (Condition != NULL) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
+int ArmRecompileExclusive(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  const char *Condition = GetCondition(Arm);
+
+  if (Condition != NULL) {
+    AppendLine("if (%s) {", Condition);
+  }
+
+  const char *Prefix = Condition != NULL ? "  " : "";
+
+  switch (Instruction->id) {
+  case ARM_INS_CLREX:
+    AppendLine("%sExclusiveMonitorClear();", Prefix);
+    break;
+
+  case ARM_INS_LDREX:
+  case ARM_INS_LDREXB:
+  case ARM_INS_LDREXH: {
+    cs_arm_op *Destination = DestinationOperand(Arm);
+    cs_arm_op *Memory = SourceOperand(Arm, 1);
+
+    const char *DestinationName = RegisterName(Destination);
+    const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
+
+    int Size = Instruction->id == ARM_INS_LDREXB   ? 1
+               : Instruction->id == ARM_INS_LDREXH ? 2
+                                                   : 4;
+
+    int Offset = Memory->mem.disp * (Memory->subtracted ? -1 : 1);
+
+    AppendLine("%suint32_t Address = %s + (%d);", Prefix, BaseName, Offset);
+    AppendLine("%sExclusiveMonitorLoad(Address, %d);", Prefix, Size);
+
+    if (Size == 1) {
+      AppendLine("%s%s = MemoryRead8(Address);", Prefix, DestinationName);
+    } else if (Size == 2) {
+      AppendLine("%s%s = MemoryRead16(Address);", Prefix, DestinationName);
+    } else {
+      AppendLine("%s%s = MemoryRead32(Address);", Prefix, DestinationName);
+    }
+    break;
+  }
+
+  case ARM_INS_STREX:
+  case ARM_INS_STREXB:
+  case ARM_INS_STREXH: {
+    cs_arm_op *Status = DestinationOperand(Arm);
+    cs_arm_op *Value = SourceOperand(Arm, 1);
+    cs_arm_op *Memory = SourceOperand(Arm, 2);
+
+    const char *StatusName = RegisterName(Status);
+    const char *ValueName = RegisterName(Value);
+    const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
+
+    int Size = Instruction->id == ARM_INS_STREXB   ? 1
+               : Instruction->id == ARM_INS_STREXH ? 2
+                                                   : 4;
+
+    int Offset = Memory->mem.disp * (Memory->subtracted ? -1 : 1);
+
+    AppendLine("%suint32_t Address = %s + (%d);", Prefix, BaseName, Offset);
+    AppendLine("%s%s = ExclusiveMonitorStore(Address, %d, %s);", Prefix,
+               StatusName, Size, ValueName);
+    break;
+  }
+  }
+
+  if (Condition != NULL) {
+    AppendLine("}");
+  }
+
+  return Ya3dsOk;
+}
+
 static int ArmRecompileCoprocessor(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
 
@@ -1063,7 +1414,8 @@ static int ArmRecompileCoprocessor(cs_insn *Instruction) {
     break;
   }
   case ARM_INS_MCR:
-  case ARM_INS_MRC: {
+  case ARM_INS_MRC:
+  case ARM_INS_MRC2: {
     int Coprocessor = Operand(Arm, 0)->imm;
     int Opcode1 = Operand(Arm, 1)->imm;
     cs_arm_op *Rt = Operand(Arm, 2);
@@ -1126,227 +1478,15 @@ static int ArmRecompileCoprocessor(cs_insn *Instruction) {
   return Ya3dsOk;
 }
 
-int ArmRecompileVfp(cs_insn *Instruction) {
-  cs_arm *Arm = &Instruction->detail->arm;
-  const char *Condition = GetCondition(Arm);
-
-  cs_arm_op *Destination = DestinationOperand(Arm);
-  cs_arm_op *Source = SourceOperand(Arm, 1);
-  cs_arm_op *Source2 = SourceOperand(Arm, 2);
-
-  const char *DestinationName = RegisterName(Destination);
-  const char *SourceName = RegisterName(Source);
-  const char *Source2Name = RegisterName(Source2);
-
-  if (Condition) {
-    AppendLine("if (%s) {", Condition);
-  }
-
-  switch (Instruction->id) {
-  case ARM_INS_VLDR:
-  case ARM_INS_VSTR: {
-    cs_arm_op *Memory = Source;
-    const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
-    int Offset = Memory->mem.disp;
-
-    if (Memory->subtracted) {
-      Offset = -Offset;
-    }
-
-    int IsDouble = DestinationName[0] == 'd';
-    int Register = atoi(DestinationName + 1);
-
-    AppendLine("uint32_t Address = %s + 0x%x;", BaseName, Offset);
-
-    if (Instruction->id == ARM_INS_VLDR) {
-      if (IsDouble) {
-        AppendLine("VfpDoubleRegisters[%d] = MemoryRead64(Address);", Register);
-      } else {
-        AppendLine("VfpSingleRegisters[%d] = MemoryRead32(Address);", Register);
-      }
-    } else {
-      if (IsDouble) {
-        AppendLine("MemoryWrite64(Address, VfpDoubleRegisters[%d]);", Register);
-      } else {
-        AppendLine("MemoryWrite32(Address, VfpSingleRegisters[%d]);", Register);
-      }
-    }
-
-    AppendLine("}");
-    break;
-  }
-
-  case ARM_INS_VADD:
-    AppendLine("%s = %s + %s;", DestinationName, SourceName, Source2Name);
-    break;
-  case ARM_INS_VSUB:
-    AppendLine("%s = %s - %s;", DestinationName, SourceName, Source2Name);
-    break;
-  case ARM_INS_VMUL:
-    AppendLine("%s = %s * %s;", DestinationName, SourceName, Source2Name);
-    break;
-  case ARM_INS_VDIV:
-    AppendLine("%s = %s / %s;", DestinationName, SourceName, Source2Name);
-    break;
-  case ARM_INS_VMLA:
-    AppendLine("%s += %s * %s;", DestinationName, SourceName, Source2Name);
-    break;
-  case ARM_INS_VMLS:
-    AppendLine("%s -= %s * %s;", DestinationName, SourceName, Source2Name);
-    break;
-  case ARM_INS_VNMLA:
-    AppendLine("%s = -(%s + (%s * %s));", DestinationName, DestinationName,
-               SourceName, Source2Name);
-    break;
-  case ARM_INS_VNMLS:
-    AppendLine("%s = -(%s - (%s * %s));", DestinationName, DestinationName,
-               SourceName, Source2Name);
-    break;
-  case ARM_INS_VNMUL:
-    AppendLine("%s = -(%s * %s);", DestinationName, SourceName, Source2Name);
-    break;
-  case ARM_INS_VABS:
-    AppendLine("%s = fabs%s(%s);", DestinationName,
-               DestinationName[0] == 's' ? "f" : "", SourceName);
-    break;
-  case ARM_INS_VNEG:
-    AppendLine("%s = -%s;", DestinationName, SourceName);
-    break;
-  case ARM_INS_VSQRT:
-    AppendLine("%s = sqrt%s(%s);", DestinationName,
-               DestinationName[0] == 's' ? "f" : "", SourceName);
-    break;
-  case ARM_INS_VMOV:
-    AppendLine("%s = %s;", DestinationName, SourceName);
-    break;
-  case ARM_INS_VCMP:
-  case ARM_INS_VCMPE:
-    AppendLine("if (%s == %s) {", DestinationName, SourceName);
-    AppendLine("    FpScr = (FPSCR & 0x0FFFFFFF) | 0x60000000;");
-    AppendLine("} else if (%s < %s) {", DestinationName, SourceName);
-    AppendLine("    FpScr = (FPSCR & 0x0FFFFFFF) | 0x80000000;");
-    AppendLine("} else if (%s > %s) {", DestinationName, SourceName);
-    AppendLine("    FpScr = (FPSCR & 0x0FFFFFFF) | 0x20000000;");
-    AppendLine("} else {");
-    AppendLine("    FpScr = (FPSCR & 0x0FFFFFFF) | 0x30000000;");
-    AppendLine("}");
-    break;
-  case ARM_INS_VCVT:
-  case ARM_INS_VCVTR:
-    AppendLine("%s = (%s)%s;", DestinationName,
-               DestinationName[0] == 's'   ? "float"
-               : DestinationName[0] == 'd' ? "double"
-                                           : "int",
-               SourceName);
-    break;
-  case ARM_INS_VMRS:
-    AppendLine("%s = FpScr;", DestinationName);
-    break;
-  case ARM_INS_VMSR:
-    AppendLine("FpScr = %s;", DestinationName);
-    break;
-  default:
-    return Ya3dsFail;
-  }
-
-  if (Condition) {
-    AppendLine("}");
-  }
-
-  return Ya3dsOk;
-}
-
-int ArmRecompileExclusive(cs_insn *Instruction) {
-  cs_arm *Arm = &Instruction->detail->arm;
-
-  const char *Condition = GetCondition(Arm);
-
-  if (Condition) {
-    AppendLine("if (%s) {", Condition);
-  }
-
-  switch (Instruction->id) {
-  case ARM_INS_CLREX: {
-    AppendLine("    ExclusiveMonitorClear();");
-    break;
-  }
-
-  case ARM_INS_LDREX:
-  case ARM_INS_LDREXB:
-  case ARM_INS_LDREXH: {
-    cs_arm_op *Destination = DestinationOperand(Arm);
-    cs_arm_op *Memory = SourceOperand(Arm, 1);
-
-    const char *DestinationName = RegisterName(Destination);
-    const char *BaseName = RegisterName(Operand(Arm, 1));
-
-    int Size = Instruction->id == ARM_INS_LDREXB   ? 1
-               : Instruction->id == ARM_INS_LDREXH ? 2
-                                                   : 4;
-
-    int Offset = Memory->mem.disp;
-
-    if (Memory->subtracted) {
-      Offset = -Offset;
-    }
-
-    AppendLine("uint32_t Address = %s + %d;", BaseName, Offset);
-    AppendLine("ExclusiveMonitorLoad(Address, %d);", Size);
-
-    if (Size == 1) {
-      AppendLine("%s = MemoryRead8(Address);", DestinationName);
-    } else if (Size == 2) {
-      AppendLine("%s = MemoryRead16(Address);", DestinationName);
-    } else {
-      AppendLine("%s = MemoryRead32(Address);", DestinationName);
-    }
-
-    break;
-  }
-
-  case ARM_INS_STREX:
-  case ARM_INS_STREXB:
-  case ARM_INS_STREXH: {
-    cs_arm_op *Status = DestinationOperand(Arm);
-    cs_arm_op *Value = SourceOperand(Arm, 1);
-    cs_arm_op *Memory = SourceOperand(Arm, 2);
-
-    const char *StatusName = RegisterName(Status);
-    const char *ValueName = RegisterName(Value);
-    const char *BaseName = cs_reg_name(Handle, Memory->mem.base);
-
-    int Size = Instruction->id == ARM_INS_STREXB   ? 1
-               : Instruction->id == ARM_INS_STREXH ? 2
-                                                   : 4;
-
-    int Offset = Memory->mem.disp;
-
-    if (Memory->subtracted) {
-      Offset = -Offset;
-    }
-
-    AppendLine("uint32_t Address = R[%s] + %d;", BaseName, Offset);
-    AppendLine("%s = ExclusiveMonitorStore(Address, %d, R[%s]);", StatusName,
-               Size, ValueName);
-
-    break;
-  }
-  default:
-    return Ya3dsFail;
-  }
-
-  if (Condition) {
-    AppendLine("}");
-  }
-
-  return Ya3dsOk;
-}
-
 static int ArmRecompileInstruction(cs_insn *Instruction) {
   AppendLine("// 0x%" PRIx64 " %s %s", Instruction->address,
              Instruction->mnemonic, Instruction->op_str);
 
   int Status = Ya3dsFail;
+
+  if (Instruction->id == ARM_INS_INVALID) {
+    return Ya3dsOk;
+  }
 
   switch (Instruction->id) {
   case ARM_INS_B:
@@ -1402,6 +1542,7 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_MCR:
   case ARM_INS_MCRR:
   case ARM_INS_MRC:
+  case ARM_INS_MRC2:
   case ARM_INS_MRRC:
   case ARM_INS_STC:
   case ARM_INS_STC2:
@@ -1498,7 +1639,13 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_VCVT:
   case ARM_INS_VCVTR:
   case ARM_INS_VMRS:
+  case ARM_INS_VLDMIA:
   case ARM_INS_VMSR:
+  case ARM_INS_VPUSH:
+  case ARM_INS_VLDMDB:
+  case ARM_INS_VSTMIA:
+  case ARM_INS_VSTMDB:
+  case ARM_INS_VPOP:
     Status = ArmRecompileVfp(Instruction);
     break;
 
@@ -1579,6 +1726,7 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   case ARM_INS_SMMLSR:
   case ARM_INS_SMMUL:
   case ARM_INS_SMMULR:
+  case ARM_INS_UMAAL:
   case ARM_INS_USAD8:
   case ARM_INS_USADA8:
     Status = ArmRecompileDspMultiply(Instruction);
@@ -1609,20 +1757,18 @@ static int ArmRecompileInstruction(cs_insn *Instruction) {
   return Status;
 }
 
-int ArmRecompile(const char *Code, size_t CodeSize) {
-  if (cs_open(CS_ARCH_ARM, CS_MODE_ARM, &Handle) != CS_ERR_OK) {
-    LogError("Failed to open capstone handle");
-    return Ya3dsFail;
-  }
-
-  if (cs_option(Handle, CS_OPT_SKIPDATA, CS_OPT_ON) != CS_ERR_OK) {
-    LogError("Failed to enable skip data option in capstone handle");
-    cs_close(&Handle);
+static int ArmRecompileCode(const char *Code, size_t CodeSize, cs_mode Mode) {
+  if (cs_open(CS_ARCH_ARM, Mode, &Handle) != CS_ERR_OK) {
+    LogError("Failed to open Capstone handle");
     return Ya3dsFail;
   }
 
   if (cs_option(Handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK) {
-    LogError("Failed to enable detail option in capstone handle");
+    cs_close(&Handle);
+    return Ya3dsFail;
+  }
+
+  if (cs_option(Handle, CS_OPT_SKIPDATA, CS_OPT_ON) != CS_ERR_OK) {
     cs_close(&Handle);
     return Ya3dsFail;
   }
@@ -1630,7 +1776,7 @@ int ArmRecompile(const char *Code, size_t CodeSize) {
   cs_insn *Instructions = NULL;
 
   size_t Count =
-      cs_disasm(Handle, (const uint8_t *)Code, CodeSize, 0x0, 0, &Instructions);
+      cs_disasm(Handle, (const uint8_t *)Code, CodeSize, 0, 0, &Instructions);
 
   if (Count == 0) {
     LogError("Failed to disassemble code");
@@ -1638,24 +1784,31 @@ int ArmRecompile(const char *Code, size_t CodeSize) {
     return Ya3dsFail;
   }
 
+  int Status = Ya3dsOk;
+
   for (size_t Index = 0; Index < Count; Index++) {
     cs_insn *Instruction = &Instructions[Index];
 
-    int Status = ArmRecompileInstruction(Instruction);
+    Status = ArmRecompileInstruction(Instruction);
 
     if (Status != Ya3dsOk) {
       LogError("Failed to recompile instruction: 0x%" PRIx64 " %s %s",
                Instruction->address, Instruction->mnemonic,
                Instruction->op_str);
-
-      cs_free(Instructions, Count);
-      cs_close(&Handle);
-      return Ya3dsFail;
+      break;
     }
   }
 
   cs_free(Instructions, Count);
   cs_close(&Handle);
 
-  return Ya3dsOk;
+  return Status;
+}
+
+int ArmRecompile(const char *Code, size_t CodeSize) {
+  return ArmRecompileCode(Code, CodeSize, CS_MODE_ARM);
+}
+
+int ThumbRecompile(const char *Code, size_t CodeSize) {
+  return ArmRecompileCode(Code, CodeSize, CS_MODE_THUMB);
 }
