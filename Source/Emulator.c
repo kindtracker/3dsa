@@ -90,7 +90,55 @@ static int CpuRegisterIndex(arm_reg Register) {
   }
 }
 
-static int EmulatorCheckCondition(arm_cc Condition) {
+static void CpuReadRegister(arm_reg Register, uint32_t *Result) {
+  int Index = CpuRegisterIndex(Register);
+
+  if (Index < 0 || Index >= 16) {
+    LogError("Invalid register: %d", Index);
+  }
+
+  Index = Index % 16;
+
+  *Result = Cpu->R[Index];
+}
+
+static void CpuWriteRegister(arm_reg Register, uint32_t Value) {
+  int Index = CpuRegisterIndex(Register);
+
+  if (Index < 0 || Index >= 16) {
+    LogError("Invalid register: %d", Index);
+  }
+
+  Index = Index % 16;
+
+  Cpu->R[Index] = Value;
+}
+
+static void CpuUpdateFlags(uint32_t Value) {
+  Cpu->Cpsr &= ~(CpsrNegativeMask | CpsrZeroMask);
+
+  if (Value & 0x80000000u) {
+    Cpu->Cpsr |= CpsrNegativeMask;
+  }
+
+  if (Value == 0) {
+    Cpu->Cpsr |= CpsrZeroMask;
+  }
+}
+
+static void CpuUpdateArithmeticFlags(bool Carry, bool Overflow) {
+  Cpu->Cpsr &= ~(CpsrCarryMask | CpsrOverflowMask);
+
+  if (Carry) {
+    Cpu->Cpsr |= CpsrCarryMask;
+  }
+
+  if (Overflow) {
+    Cpu->Cpsr |= CpsrOverflowMask;
+  }
+}
+
+static int CpuCheckCondition(arm_cc Condition) {
   int N = (Cpu->Cpsr & CpsrNegativeMask) != 0;
   int Z = (Cpu->Cpsr & CpsrZeroMask) != 0;
   int C = (Cpu->Cpsr & CpsrCarryMask) != 0;
@@ -133,28 +181,6 @@ static int EmulatorCheckCondition(arm_cc Condition) {
   }
 }
 
-static int CpuReadRegister(arm_reg Register, uint32_t *Result) {
-  int Index = CpuRegisterIndex(Register);
-
-  if (Index < 0 || Index >= 16) {
-    return Ya3dsFail;
-  }
-
-  *Result = Cpu->R[Index];
-  return Ya3dsOk;
-}
-
-static int CpuWriteRegister(arm_reg Register, uint32_t Value) {
-  int Index = CpuRegisterIndex(Register);
-
-  if (Index < 0 || Index >= 16) {
-    return Ya3dsFail;
-  }
-
-  Cpu->R[Index] = Value;
-  return Ya3dsOk;
-}
-
 static int EmulatorReadOperand(cs_arm_op *Operand, uint32_t *Result) {
   if (IsImmediate(Operand)) {
     *Result = (uint32_t)Operand->imm;
@@ -165,9 +191,7 @@ static int EmulatorReadOperand(cs_arm_op *Operand, uint32_t *Result) {
     return Ya3dsFail;
   }
 
-  if (CpuReadRegister(Operand->reg, Result) != Ya3dsOk) {
-    return Ya3dsFail;
-  }
+  CpuReadRegister(Operand->reg, Result);
 
   uint32_t Amount = Operand->shift.value;
 
@@ -240,9 +264,7 @@ static int EmulatorRunBranch(cs_insn *Instruction) {
       return Ya3dsFail;
     }
 
-    if (CpuReadRegister(Destination->reg, &Target) != Ya3dsOk) {
-      return Ya3dsFail;
-    }
+    CpuReadRegister(Destination->reg, &Target);
 
     if (Instruction->id == ARM_INS_BLX) {
       Cpu->R[14] = Cpu->R[15] + 4;
@@ -274,12 +296,28 @@ static int EmulatorRunDataProcessing(cs_insn *Instruction) {
   uint32_t B = 0;
   uint32_t Result = 0;
 
+  uint32_t CarryIn = (Cpu->Cpsr & CpsrCarryMask) != 0;
+  bool Carry = false;
+  bool Overflow = false;
+
   if (Arm->op_count > 1) {
     Left = SourceOperand(Arm, 1);
   }
 
   if (Arm->op_count > 2) {
     Right = SourceOperand(Arm, 2);
+  }
+
+  switch (Instruction->id) {
+  case ARM_INS_CMP:
+  case ARM_INS_CMN:
+  case ARM_INS_TST:
+  case ARM_INS_TEQ:
+    Destination = NULL;
+    Left = SourceOperand(Arm, 0);
+    Right = SourceOperand(Arm, 1);
+    Arm->update_flags = true;
+    break;
   }
 
   if (Left != NULL) {
@@ -313,23 +351,61 @@ static int EmulatorRunDataProcessing(cs_insn *Instruction) {
   case ARM_INS_BIC:
     Result = A & ~B;
     break;
-  case ARM_INS_ADD:
-    Result = A + B;
+  case ARM_INS_ADD: {
+    uint64_t WideResult = (uint64_t)A + B;
+    Result = (uint32_t)WideResult;
+
+    Carry = (WideResult >> 32) != 0;
+    Overflow = (~(A ^ B) & (A ^ Result) & 0x80000000u) != 0;
+
     break;
-  case ARM_INS_ADC:
-    Result = A + B + Bit(Cpu->Cpsr, 29);
+  }
+  case ARM_INS_ADC: {
+    uint32_t CarryIn = Bit(Cpu->Cpsr, 29);
+    uint64_t WideResult = (uint64_t)A + B + CarryIn;
+    Result = (uint32_t)WideResult;
+
+    Carry = (WideResult >> 32) != 0;
+    Overflow = (~(A ^ B) & (A ^ Result) & 0x80000000u) != 0;
+
     break;
-  case ARM_INS_SUB:
+  }
+  case ARM_INS_SUB: {
+    uint64_t Subtrahend = (uint64_t)B;
     Result = A - B;
+
+    Carry = (uint64_t)A >= Subtrahend;
+    Overflow = ((A ^ B) & (A ^ Result) & 0x80000000u) != 0;
+
     break;
-  case ARM_INS_SBC:
-    Result = A - B - (1u - Bit(Cpu->Cpsr, 29));
+  }
+  case ARM_INS_SBC: {
+    uint32_t BorrowIn = 1u - Bit(Cpu->Cpsr, 29);
+    uint64_t Subtrahend = (uint64_t)B + BorrowIn;
+    Result = A - (uint32_t)Subtrahend;
+
+    Carry = (uint64_t)A >= Subtrahend;
+    Overflow = ((A ^ B) & (A ^ Result) & 0x80000000u) != 0;
+
     break;
+  }
   case ARM_INS_RSB:
     Result = B - A;
     break;
   case ARM_INS_RSC:
     Result = B - A - (1u - Bit(Cpu->Cpsr, 29));
+    break;
+  case ARM_INS_CMP:
+    Result = A - B;
+    break;
+  case ARM_INS_CMN:
+    Result = A + B;
+    break;
+  case ARM_INS_TST:
+    Result = A & B;
+    break;
+  case ARM_INS_TEQ:
+    Result = A ^ B;
     break;
   case ARM_INS_MUL:
     Result = A * B;
@@ -430,8 +506,13 @@ static int EmulatorRunDataProcessing(cs_insn *Instruction) {
     return Ya3dsFail;
   }
 
-  if (CpuWriteRegister(Destination->reg, Result) != Ya3dsOk) {
-    return Ya3dsFail;
+  if (Destination) {
+    CpuWriteRegister(Destination->reg, Result);
+  }
+
+  if (Arm->update_flags) {
+    CpuUpdateFlags(Result);
+    CpuUpdateArithmeticFlags(Carry, Overflow);
   }
 
   return Ya3dsOk;
@@ -483,17 +564,21 @@ static int EmulatorRunInstruction(void) {
   case ARM_INS_ASR:
   case ARM_INS_ROR:
   case ARM_INS_RRX:
+  case ARM_INS_CMP:
+  case ARM_INS_CMN:
+  case ARM_INS_TST:
+  case ARM_INS_TEQ:
     Status = EmulatorRunDataProcessing(Instruction);
     break;
   default:
     LogError("Unknown instruction at 0x%0x: 0x%08x", Cpu->R[15], Code);
     LogError("0x%08x: %s %s", Instruction->address, Instruction->mnemonic,
              Instruction->op_str);
-    free(Instruction);
+    cs_free(Instruction, Count);
     return Ya3dsFail;
   }
 
-  free(Instruction);
+  cs_free(Instruction, Count);
 
   if (Status != Ya3dsOk) {
     return Status;
