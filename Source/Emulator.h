@@ -5,6 +5,11 @@
 
 #define MemorySize (1024 * 1024 * 4)
 
+#define CpsrNegativeBit 0
+#define CpsrZeroBit 1
+#define CpsrCarryBit 2
+#define CpsrOverflowBit 3
+
 typedef struct {
   uint32_t
       R[32]; // R13 = Stack pointer R14 = Link register R15 = Program counter

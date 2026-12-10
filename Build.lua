@@ -1,6 +1,6 @@
 local Prefix = ""
 local CFlags =
-	"-O0 -g -Wall -Wextra -Wno-discarded-qualifiers -Wno-switch -pipe -fsanitize=address,undefined -IInclude -ISource/Logging"
+	"-O0 -g -Wall -Wextra -Wno-discarded-qualifiers -Wno-switch -Wno-multichar -pipe -fsanitize=address,undefined -IInclude -ISource/Logging"
 local LDFlags = "-lSDL2 -lm -lcapstone -fsanitize=address,undefined"
 
 local CCompiler = Prefix .. "ccache cc"
