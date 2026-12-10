@@ -5,10 +5,15 @@
 
 #define MemorySize (1024 * 1024 * 4)
 
-#define CpsrNegativeBit 0
-#define CpsrZeroBit 1
-#define CpsrCarryBit 2
-#define CpsrOverflowBit 3
+#define CpsrNegativeBit 31
+#define CpsrZeroBit 30
+#define CpsrCarryBit 29
+#define CpsrOverflowBit 28
+
+#define CpsrNegativeMask (1u << CpsrNegativeBit)
+#define CpsrZeroMask (1u << CpsrZeroBit)
+#define CpsrCarryMask (1u << CpsrCarryBit)
+#define CpsrOverflowMask (1u << CpsrOverflowBit)
 
 typedef struct {
   uint32_t

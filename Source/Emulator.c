@@ -10,7 +10,6 @@ static csh *Handle = NULL;
 #define Operand(Arm, Index) (&(Arm)->operands[Index])
 #define DestinationOperand(Arm) Operand(Arm, 0)
 #define SourceOperand(Arm, Index) Operand(Arm, Index)
-#define RegisterName(Operand) cs_reg_name(Handle, (Operand)->reg)
 
 #define IsRegister(Operand) ((Operand)->type == ARM_OP_REG)
 #define IsImmediate(Operand) ((Operand)->type == ARM_OP_IMM)
@@ -18,7 +17,20 @@ static csh *Handle = NULL;
 #define IsRegisterOrImmediate(Operand)                                         \
   (IsRegister(Operand) || IsImmediate(Operand))
 
-#define Bit(Value, Index) (((Value) >> (Index)) & 1)
+#define Bit(Value, Index) (((Value) >> (Index)) & 1u)
+
+static uint32_t CpuMemoryRead8(uint32_t Address) {
+  uint8_t Result = Cpu->Memory[Address];
+
+  return Result;
+}
+
+static uint32_t CpuMemoryRead16(uint32_t Address) {
+  uint16_t Result;
+  memcpy(&Result, &Cpu->Memory[Address], 2);
+
+  return Result;
+}
 
 static uint32_t CpuMemoryRead32(uint32_t Address) {
   uint32_t Result;
@@ -27,31 +39,222 @@ static uint32_t CpuMemoryRead32(uint32_t Address) {
   return Result;
 }
 
-// TODO: Implement cpsr condition
+static void CpuMemoryWrite8(uint32_t Address, uint8_t Value) {
+  Cpu->Memory[Address] = Value;
+}
+
+static void CpuMemoryWrite16(uint32_t Address, uint16_t Value) {
+  memcpy(&Cpu->Memory[Address], &Value, 2);
+}
+
+static void CpuMemoryWrite32(uint32_t Address, uint32_t Value) {
+  memcpy(&Cpu->Memory[Address], &Value, 4);
+}
+
+static int CpuRegisterIndex(arm_reg Register) {
+  switch (Register) {
+  case ARM_REG_R0:
+    return 0;
+  case ARM_REG_R1:
+    return 1;
+  case ARM_REG_R2:
+    return 2;
+  case ARM_REG_R3:
+    return 3;
+  case ARM_REG_R4:
+    return 4;
+  case ARM_REG_R5:
+    return 5;
+  case ARM_REG_R6:
+    return 6;
+  case ARM_REG_R7:
+    return 7;
+  case ARM_REG_R8:
+    return 8;
+  case ARM_REG_R9:
+    return 9;
+  case ARM_REG_R10:
+    return 10;
+  case ARM_REG_R11:
+    return 11;
+  case ARM_REG_R12:
+    return 12;
+  case ARM_REG_SP:
+    return 13;
+  case ARM_REG_LR:
+    return 14;
+  case ARM_REG_PC:
+    return 15;
+  default:
+    return -1;
+  }
+}
+
+static int EmulatorCheckCondition(arm_cc Condition) {
+  int N = (Cpu->Cpsr & CpsrNegativeMask) != 0;
+  int Z = (Cpu->Cpsr & CpsrZeroMask) != 0;
+  int C = (Cpu->Cpsr & CpsrCarryMask) != 0;
+  int V = (Cpu->Cpsr & CpsrOverflowMask) != 0;
+
+  switch (Condition) {
+  case ARM_CC_EQ:
+    return Z;
+  case ARM_CC_NE:
+    return !Z;
+  case ARM_CC_HS:
+    return C;
+  case ARM_CC_LO:
+    return !C;
+  case ARM_CC_MI:
+    return N;
+  case ARM_CC_PL:
+    return !N;
+  case ARM_CC_VS:
+    return V;
+  case ARM_CC_VC:
+    return !V;
+  case ARM_CC_HI:
+    return C && !Z;
+  case ARM_CC_LS:
+    return !C || Z;
+  case ARM_CC_GE:
+    return N == V;
+  case ARM_CC_LT:
+    return N != V;
+  case ARM_CC_GT:
+    return !Z && N == V;
+  case ARM_CC_LE:
+    return Z || N != V;
+  case ARM_CC_AL:
+  case ARM_CC_INVALID:
+    return 1;
+  default:
+    return 0;
+  }
+}
+
+static int CpuReadRegister(arm_reg Register, uint32_t *Result) {
+  int Index = CpuRegisterIndex(Register);
+
+  if (Index < 0 || Index >= 16) {
+    return Ya3dsFail;
+  }
+
+  *Result = Cpu->R[Index];
+  return Ya3dsOk;
+}
+
+static int CpuWriteRegister(arm_reg Register, uint32_t Value) {
+  int Index = CpuRegisterIndex(Register);
+
+  if (Index < 0 || Index >= 16) {
+    return Ya3dsFail;
+  }
+
+  Cpu->R[Index] = Value;
+  return Ya3dsOk;
+}
+
+static int EmulatorReadOperand(cs_arm_op *Operand, uint32_t *Result) {
+  if (IsImmediate(Operand)) {
+    *Result = (uint32_t)Operand->imm;
+    return Ya3dsOk;
+  }
+
+  if (!IsRegister(Operand)) {
+    return Ya3dsFail;
+  }
+
+  if (CpuReadRegister(Operand->reg, Result) != Ya3dsOk) {
+    return Ya3dsFail;
+  }
+
+  uint32_t Amount = Operand->shift.value;
+
+  switch (Operand->shift.type) {
+  case ARM_SFT_INVALID:
+    break;
+
+  case ARM_SFT_LSL:
+    if (Amount >= 32) {
+      *Result = 0;
+    } else {
+      *Result <<= Amount;
+    }
+    break;
+
+  case ARM_SFT_LSR:
+    if (Amount >= 32) {
+      *Result = 0;
+    } else {
+      *Result >>= Amount;
+    }
+    break;
+
+  case ARM_SFT_ASR:
+    if (Amount >= 32) {
+      *Result = (uint32_t)((int32_t)*Result < 0 ? -1 : 0);
+    } else if (Amount != 0) {
+      *Result = (uint32_t)((int32_t)*Result >> Amount);
+    }
+    break;
+
+  case ARM_SFT_ROR:
+    Amount %= 32;
+    if (Amount != 0) {
+      *Result = (*Result >> Amount) | (*Result << (32 - Amount));
+    }
+    break;
+
+  case ARM_SFT_RRX: {
+    uint32_t Carry = Bit(Cpu->Cpsr, 29);
+    *Result = (Carry << 31) | (*Result >> 1);
+    break;
+  }
+
+  default:
+    return Ya3dsFail;
+  }
+
+  return Ya3dsOk;
+}
 
 static int EmulatorRunBranch(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
   cs_arm_op *Destination = DestinationOperand(Arm);
 
+  uint32_t Target = 0;
+
   switch (Instruction->id) {
   case ARM_INS_B:
-    Cpu->R[15] = Destination->imm;
+    Target = (uint32_t)Destination->imm;
+    Cpu->R[15] = Target;
     break;
   case ARM_INS_BL:
     Cpu->R[14] = Cpu->R[15] + 4;
-    Cpu->R[15] = Destination->imm;
+    Cpu->R[15] = (uint32_t)Destination->imm;
     break;
   case ARM_INS_BX:
-    Cpu->R[15] = Cpu->R[Destination->reg] & ~1u;
-    Cpu->ThumbMode = (Cpu->R[15] & 1) != 0;
+  case ARM_INS_BLX: {
+    if (!IsRegister(Destination)) {
+      return Ya3dsFail;
+    }
+
+    if (CpuReadRegister(Destination->reg, &Target) != Ya3dsOk) {
+      return Ya3dsFail;
+    }
+
+    if (Instruction->id == ARM_INS_BLX) {
+      Cpu->R[14] = Cpu->R[15] + 4;
+    }
+
+    Cpu->ThumbMode = (Target & 1u) != 0;
+    Cpu->R[15] = Target & (Cpu->ThumbMode ? ~1u : ~3u);
     break;
-  case ARM_INS_BLX:
-    Cpu->R[14] = Cpu->R[15] + 4;
-    Cpu->R[15] = Cpu->R[Destination->reg] & ~1u;
-    Cpu->ThumbMode = (Cpu->R[15] & 1) != 0;
-    break;
+  }
+
   default:
-    LogError("Invalid instruction in EmulatorRunBranch: %s",
+    LogError("Invalid instruction in EmulatorRunBranch at 0x%x: %s", Cpu->R[15],
              Instruction->mnemonic);
     LogError("Expected 'b', 'bl', 'bx', or 'blx'");
     return Ya3dsFail;
@@ -62,180 +265,172 @@ static int EmulatorRunBranch(cs_insn *Instruction) {
 
 static int EmulatorRunDataProcessing(cs_insn *Instruction) {
   cs_arm *Arm = &Instruction->detail->arm;
+
   cs_arm_op *Destination = DestinationOperand(Arm);
-  cs_arm_op *Left = SourceOperand(Arm, 1);
-  cs_arm_op *Right = SourceOperand(Arm, 1);
+  cs_arm_op *Left = NULL;
+  cs_arm_op *Right = NULL;
+
+  uint32_t A = 0;
+  uint32_t B = 0;
+  uint32_t Result = 0;
+
+  if (Arm->op_count > 1) {
+    Left = SourceOperand(Arm, 1);
+  }
+
+  if (Arm->op_count > 2) {
+    Right = SourceOperand(Arm, 2);
+  }
+
+  if (Left != NULL) {
+    if (EmulatorReadOperand(Left, &A) != Ya3dsOk) {
+      return Ya3dsFail;
+    }
+  }
+
+  if (Right != NULL) {
+    if (EmulatorReadOperand(Right, &B) != Ya3dsOk) {
+      return Ya3dsFail;
+    }
+  }
 
   switch (Instruction->id) {
   case ARM_INS_MOV:
-    if (IsImmediate(Left)) {
-      Cpu->R[Destination->reg] = Left->imm;
-    } else {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg];
-    }
-    break;
-  case ARM_INS_AND:
-    if (IsImmediate(Right)) {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] & Right->imm;
-    } else {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] & Cpu->R[Right->reg];
-    }
-    break;
-  case ARM_INS_EOR:
-    if (IsImmediate(Right)) {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] ^ Right->imm;
-    } else {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] ^ Cpu->R[Right->reg];
-    }
-    break;
-  case ARM_INS_ORR:
-    if (IsImmediate(Right)) {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] | Right->imm;
-    } else {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] | Cpu->R[Right->reg];
-    }
-    break;
-  case ARM_INS_BIC:
-    if (IsImmediate(Right)) {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] & ~Right->imm;
-    } else {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] & ~Cpu->R[Right->reg];
-    }
+    Result = A;
     break;
   case ARM_INS_MVN:
-    if (IsImmediate(Left)) {
-      Cpu->R[Destination->reg] = ~Left->imm;
-    } else {
-      Cpu->R[Destination->reg] = ~Cpu->R[Left->reg];
-    }
+    Result = ~A;
+    break;
+  case ARM_INS_AND:
+    Result = A & B;
+    break;
+  case ARM_INS_EOR:
+    Result = A ^ B;
+    break;
+  case ARM_INS_ORR:
+    Result = A | B;
+    break;
+  case ARM_INS_BIC:
+    Result = A & ~B;
     break;
   case ARM_INS_ADD:
-    if (IsImmediate(Right)) {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] + Right->imm;
-    } else {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] + Cpu->R[Right->reg];
-    }
-    break;
-  case ARM_INS_SUB:
-    if (IsImmediate(Right)) {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] - Right->imm;
-    } else {
-      Cpu->R[Destination->reg] = Cpu->R[Left->reg] - Cpu->R[Right->reg];
-    }
+    Result = A + B;
     break;
   case ARM_INS_ADC:
-    if (IsImmediate(Right)) {
-      Cpu->R[Destination->reg] =
-          Cpu->R[Left->reg] + Right->imm + Bit(Cpu->Cpsr, CpsrCarryBit);
-    } else {
-      Cpu->R[Destination->reg] =
-          Cpu->R[Left->reg] + Cpu->R[Right->reg] + Bit(Cpu->Cpsr, CpsrCarryBit);
-    }
+    Result = A + B + Bit(Cpu->Cpsr, 29);
+    break;
+  case ARM_INS_SUB:
+    Result = A - B;
     break;
   case ARM_INS_SBC:
-    if (IsImmediate(Right)) {
-      Cpu->R[Destination->reg] =
-          Cpu->R[Left->reg] - Right->imm - Bit(Cpu->Cpsr, CpsrCarryBit);
-    } else {
-      Cpu->R[Destination->reg] =
-          Cpu->R[Left->reg] - Cpu->R[Right->reg] - Bit(Cpu->Cpsr, CpsrCarryBit);
-    }
+    Result = A - B - (1u - Bit(Cpu->Cpsr, 29));
     break;
-  case ARM_INS_MUL: {
-    Cpu->R[Destination->reg] = Cpu->R[Left->reg] * Cpu->R[Right->reg];
+  case ARM_INS_RSB:
+    Result = B - A;
     break;
-  }
+  case ARM_INS_RSC:
+    Result = B - A - (1u - Bit(Cpu->Cpsr, 29));
+    break;
+  case ARM_INS_MUL:
+    Result = A * B;
+    break;
   case ARM_INS_MLA: {
-    cs_arm_op *Accumulator = SourceOperand(Arm, 3);
+    uint32_t Accumulator = 0;
 
-    Cpu->R[Destination->reg] =
-        Cpu->R[Left->reg] * Cpu->R[Right->reg] + Cpu->R[Accumulator->reg];
+    if (Arm->op_count != 4 ||
+        EmulatorReadOperand(Operand(Arm, 3), &Accumulator) != Ya3dsOk) {
+      return Ya3dsFail;
+    }
+
+    Result = A * B + Accumulator;
     break;
   }
   case ARM_INS_MLS: {
-    cs_arm_op *Accumulator = SourceOperand(Arm, 3);
+    uint32_t Accumulator = 0;
 
-    Cpu->R[Destination->reg] =
-        Cpu->R[Accumulator->reg] - Cpu->R[Left->reg] * Cpu->R[Right->reg];
+    if (Arm->op_count != 4 ||
+        EmulatorReadOperand(Operand(Arm, 3), &Accumulator) != Ya3dsOk) {
+      return Ya3dsFail;
+    }
+
+    Result = Accumulator - A * B;
     break;
   }
-  case ARM_INS_UMULL: {
-    cs_arm_op *High = Operand(Arm, 1);
-    cs_arm_op *Rm = Operand(Arm, 2);
-    cs_arm_op *Rs = Operand(Arm, 3);
-
-    uint64_t Result = (uint64_t)Cpu->R[Rm->reg] * Cpu->R[Rs->reg];
-
-    Cpu->R[Destination->reg] = (uint32_t)Result;
-    Cpu->R[High->reg] = (uint32_t)(Result >> 32);
-    break;
-  }
-  case ARM_INS_SMULL: {
-    cs_arm_op *High = Operand(Arm, 1);
-    cs_arm_op *Rm = Operand(Arm, 2);
-    cs_arm_op *Rs = Operand(Arm, 3);
-
-    int64_t Result =
-        (int64_t)(int32_t)Cpu->R[Rm->reg] * (int64_t)(int32_t)Cpu->R[Rs->reg];
-
-    Cpu->R[Destination->reg] = (uint32_t)Result;
-    Cpu->R[High->reg] = (uint32_t)((uint64_t)Result >> 32);
-    break;
-  }
-  case ARM_INS_UMLAL: {
-    cs_arm_op *High = Operand(Arm, 1);
-    cs_arm_op *Rm = Operand(Arm, 2);
-    cs_arm_op *Rs = Operand(Arm, 3);
-
-    uint64_t Accumulator =
-        ((uint64_t)Cpu->R[High->reg] << 32) | Cpu->R[Destination->reg];
-
-    uint64_t Result = (uint64_t)Cpu->R[Rm->reg] * Cpu->R[Rs->reg];
-
-    Result += Accumulator;
-
-    Cpu->R[Destination->reg] = (uint32_t)Result;
-    Cpu->R[High->reg] = (uint32_t)(Result >> 32);
-    break;
-  }
+  case ARM_INS_UMULL:
+  case ARM_INS_SMULL:
+  case ARM_INS_UMLAL:
   case ARM_INS_SMLAL: {
+    if (Arm->op_count != 4) {
+      return Ya3dsFail;
+    }
+
     cs_arm_op *High = Operand(Arm, 1);
     cs_arm_op *Rm = Operand(Arm, 2);
     cs_arm_op *Rs = Operand(Arm, 3);
 
+    int LowIndex = CpuRegisterIndex(Destination->reg);
+    int HighIndex = CpuRegisterIndex(High->reg);
+    int RmIndex = CpuRegisterIndex(Rm->reg);
+    int RsIndex = CpuRegisterIndex(Rs->reg);
+
+    if (LowIndex < 0 || HighIndex < 0 || RmIndex < 0 || RsIndex < 0 ||
+        LowIndex == HighIndex) {
+      return Ya3dsFail;
+    }
+
     uint64_t Accumulator =
-        ((uint64_t)Cpu->R[High->reg] << 32) | Cpu->R[Destination->reg];
+        ((uint64_t)Cpu->R[HighIndex] << 32) | Cpu->R[LowIndex];
 
-    int64_t Product =
-        (int64_t)(int32_t)Cpu->R[Rm->reg] * (int64_t)(int32_t)Cpu->R[Rs->reg];
+    uint64_t Product = 0;
 
-    uint64_t Result = Accumulator + (uint64_t)Product;
+    if (Instruction->id == ARM_INS_SMULL || Instruction->id == ARM_INS_SMLAL) {
+      int64_t SignedProduct =
+          (int64_t)(int32_t)Cpu->R[RmIndex] * (int64_t)(int32_t)Cpu->R[RsIndex];
 
-    Cpu->R[Destination->reg] = (uint32_t)Result;
-    Cpu->R[High->reg] = (uint32_t)(Result >> 32);
+      Product = (uint64_t)SignedProduct;
+    } else {
+      Product = (uint64_t)Cpu->R[RmIndex] * (uint64_t)Cpu->R[RsIndex];
+    }
+
+    if (Instruction->id == ARM_INS_UMLAL || Instruction->id == ARM_INS_SMLAL) {
+      Product += Accumulator;
+    }
+
+    Cpu->R[LowIndex] = (uint32_t)Product;
+    Cpu->R[HighIndex] = (uint32_t)(Product >> 32);
+
+    return Ya3dsOk;
+  }
+  case ARM_INS_LSL:
+    Result = A << (B & 31u);
+    break;
+  case ARM_INS_LSR:
+    Result = A >> (B & 31u);
+    break;
+  case ARM_INS_ASR:
+    Result = (uint32_t)((int32_t)A >> (B & 31u));
+    break;
+  case ARM_INS_ROR: {
+    uint32_t Amount = B & 31u;
+
+    if (Amount == 0) {
+      Result = A;
+    } else {
+      Result = (A >> Amount) | (A << (32 - Amount));
+    }
     break;
   }
+  case ARM_INS_RRX:
+    Result = (Bit(Cpu->Cpsr, 29) << 31) | (A >> 1);
+    break;
+
   default:
     LogError("Invalid instruction in EmulatorRunDataProcessing: %s",
              Instruction->mnemonic);
-    LogError(
-        "Expected 'mov', 'and, 'eor', 'orr', 'bic', 'mvn', 'add', 'sub', "
-        "'adc', 'sbc', 'mul",
-        "'mls', 'mla', 'mls', 'umull', 'smull', 'umlal', or 'smlal'"); //  TODO:
-                                                                       //  Need
-                                                                       //  to
-                                                                       //  implement
-                                                                       //  rsb,
-                                                                       //  rsc,
-                                                                       //  lsl,
-                                                                       //  lsr,
-                                                                       //  asr,
-                                                                       //  ror,
-                                                                       //  and
-                                                                       //  rrx
-                                                                       //  clang-format
-                                                                       //  hates
-                                                                       //  me
+    return Ya3dsFail;
+  }
+
+  if (CpuWriteRegister(Destination->reg, Result) != Ya3dsOk) {
     return Ya3dsFail;
   }
 
