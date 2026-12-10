@@ -1,4 +1,6 @@
 #pragma once
+#include <capstone/capstone.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define MemorySize (1024 * 1024 * 4)

@@ -1,3 +1,4 @@
+#include "Emulator.h"
 #include "Ya3ds.h"
 #include <capstone/capstone.h>
 #include <stdio.h>
