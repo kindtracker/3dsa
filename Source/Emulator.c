@@ -559,6 +559,11 @@ static int EmulatorRunLoad(cs_insn *Instruction) {
       CpuReadRegister(SourceOp->reg, &Address);
     } else if (IsMemory(SourceOp)) {
       CpuReadRegister(SourceOp->mem.base, &Address);
+
+      if (SourceOp->mem.base == ARM_REG_PC) {
+        Address += 8;
+      }
+
       Address += SourceOp->mem.disp;
     } else {
       return Ya3dsFail;
@@ -605,8 +610,8 @@ static int EmulatorRunLoad(cs_insn *Instruction) {
     uint32_t Result2 = CpuMemoryRead32(Address + 4);
 
     CpuWriteRegister(Destination->reg, Result1);
-
     CpuWriteRegister(Destination2->reg, Result2);
+
     return Ya3dsOk;
   }
   default:
@@ -618,6 +623,61 @@ static int EmulatorRunLoad(cs_insn *Instruction) {
   }
 
   CpuWriteRegister(Destination->reg, Result);
+
+  return Ya3dsOk;
+}
+
+static int EmulatorRunStore(cs_insn *Instruction) {
+  cs_arm *Arm = &Instruction->detail->arm;
+
+  bool IsDouble = Instruction->id == ARM_INS_STRD;
+
+  cs_arm_op *Source1 = Operand(Arm, 0);
+  cs_arm_op *Source2 = IsDouble ? Operand(Arm, 1) : NULL;
+  cs_arm_op *Memory = Operand(Arm, IsDouble ? 2 : 1);
+
+  uint32_t Address = 0;
+  uint32_t Value1 = 0;
+  uint32_t Value2 = 0;
+
+  CpuReadRegister(Memory->mem.base, &Address);
+
+  if (Memory->mem.base == ARM_REG_PC) {
+    Address += 8;
+  }
+
+  Address += Memory->mem.disp;
+
+  CpuReadRegister(Source1->reg, &Value1);
+
+  switch (Instruction->id) {
+  case ARM_INS_STR:
+  case ARM_INS_STRT:
+    CpuMemoryWrite32(Address, Value1);
+    break;
+  case ARM_INS_STRB:
+  case ARM_INS_STRBT:
+    CpuMemoryWrite8(Address, (uint8_t)Value1);
+    break;
+  case ARM_INS_STRH:
+  case ARM_INS_STRHT:
+    CpuMemoryWrite16(Address, (uint16_t)Value1);
+    break;
+  case ARM_INS_STRD: {
+    CpuReadRegister(Source2->reg, &Value2);
+
+    CpuMemoryWrite32(Address, Value1);
+    CpuMemoryWrite32(Address + 4, Value2);
+    break;
+  }
+
+  default:
+    LogError("Invalid instruction in EmulatorRunStore: %s",
+             Instruction->mnemonic);
+    LogError("Expected 'str', 'strt', 'strb', 'strbt', 'strh', 'strht', "
+             "or 'strd'");
+    return Ya3dsFail;
+  }
 
   return Ya3dsOk;
 }
@@ -649,6 +709,9 @@ static int EmulatorRunInstruction(void) {
 
   switch (Instruction->id) {
   case ARM_INS_B:
+  case ARM_INS_BL:
+  case ARM_INS_BX:
+  case ARM_INS_BLX:
     Status = EmulatorRunBranch(Instruction);
     break;
   case ARM_INS_MOV:
@@ -702,6 +765,15 @@ static int EmulatorRunInstruction(void) {
   case ARM_INS_LDRT:
   case ARM_INS_LDRSHT:
     Status = EmulatorRunLoad(Instruction);
+    break;
+  case ARM_INS_STR:
+  case ARM_INS_STRB:
+  case ARM_INS_STRBT:
+  case ARM_INS_STRD:
+  case ARM_INS_STRH:
+  case ARM_INS_STRHT:
+  case ARM_INS_STRT:
+    Status = EmulatorRunStore(Instruction);
     break;
   default:
     LogError("Unknown instruction at 0x%0x: 0x%08x", Cpu->R[15], Code);
